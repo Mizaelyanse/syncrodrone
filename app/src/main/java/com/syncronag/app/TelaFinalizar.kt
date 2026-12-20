@@ -236,7 +236,6 @@ fun TelaFinalizar(
             confere = { servidor.assinar(sessao, tecnico.id, it) },
             cancelar = { assinando = false },
             assinado = {
-                assinando = false
                 try { servidor.finalizar(
                     sessao, os.numero,
                     Finalizacao(
@@ -254,6 +253,7 @@ fun TelaFinalizar(
                 )
                 finalizado()
                 } catch (e: ErroServidor) { erro = e.message }
+                assinando = false
             },
         )
     }

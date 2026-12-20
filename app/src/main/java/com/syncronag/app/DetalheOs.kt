@@ -1,5 +1,8 @@
 package com.syncronag.app
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.fillMaxSize
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,15 +39,25 @@ import java.util.Locale
 
 @Composable
 internal fun OsSalva(os: OrdemServico, sessao: Sessao, voltar: () -> Unit, novaOs: () -> Unit) {
-    TelaComVoltar("Ordem de serviço salva", voltar) {
-        DetalheOs(os)
-        Spacer(Modifier.height(12.dp))
-        BotoesPdf(os, sessao)
-        Spacer(Modifier.height(12.dp))
-        Button(onClick = novaOs, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Nova ordem de serviço") }
-        OutlinedButton(onClick = voltar, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-            Text("Voltar ao início")
-        }
+    // Tela limpa: só a confirmação e as duas opções
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("✓", fontSize = 64.sp, color = Color(0xFF1B7F3B), fontWeight = FontWeight.Bold)
+        Text(
+            "OS registrada com sucesso",
+            color = Color(0xFF1B7F3B), fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+        )
+        Text(
+            "OS nº %04d · ${os.cliente} · ${os.aeronave}".format(os.numero),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+        )
+        Spacer(Modifier.height(40.dp))
+        TextButton(onClick = voltar) { Text("Voltar à página inicial", fontSize = 18.sp) }
+        TextButton(onClick = novaOs) { Text("Registrar nova OS", fontSize = 18.sp) }
     }
 }
 

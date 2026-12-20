@@ -393,7 +393,8 @@ fun TelaOrdemServico(
             confere = { servidor.assinar(sessao, tecnico.id, it) },
             cancelar = { assinando = false },
             assinado = {
-                assinando = false
+                // A janela da assinatura só fecha DEPOIS de salvar (fechar antes cancelava a espera
+                // do servidor e a tela não mostrava que tinha salvado)
                 val os = OrdemServico(
                         numero = 0,
                         data = data,
@@ -418,6 +419,7 @@ fun TelaOrdemServico(
                 } catch (e: ErroServidor) {
                     erro = e.message
                 }
+                assinando = false
             },
         )
     }
