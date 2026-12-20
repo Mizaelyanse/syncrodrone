@@ -411,6 +411,11 @@ grant select, insert, update on
 revoke update on public.auditoria from authenticated;  -- auditoria: só INSERT e SELECT
 revoke update on public.movimentos from authenticated; -- histórico do estoque não se altera
 grant execute on function public.proxima_os() to authenticated;
+-- A função do servidor (chave secreta) precisa acessar tudo
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
 revoke execute on function public.proxima_os() from anon;
 
 -- ---------- Primeira empresa: a própria SYNCRONAG (suporte) ----------
