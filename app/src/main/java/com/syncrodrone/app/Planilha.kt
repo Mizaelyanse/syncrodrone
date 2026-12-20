@@ -25,9 +25,9 @@ object Planilha {
     /** Todas as informações das OS (uma linha por OS). */
     fun ordens(lista: List<OrdemServico>): String = montar(
         listOf(
-            "Nº", "Entrada", "Unidade", "Cliente", "Telefone", "Aeronave", "Série", "Tipo", "Categoria", "Problema",
+            "Nº", "Entrada", "Unidade", "Cliente", "Telefone", "Equipamento", "Frota / SN", "Tipo", "Categoria", "Problema",
             "Peças", "Status", "Registrada por", "Mecânico (entrada)", "Finalizada por", "Mão de obra (h)",
-            "Serviço executado", "Teste de voo", "Peças adicionais", "Entregue em", "Retirado por", "Retorno", "Alertas",
+            "Serviço executado", "Teste de funcionamento", "Peças adicionais", "Entregue em", "Retirado por", "Retorno", "Alertas",
         ),
         lista.sortedBy { it.numero }.map { o ->
             val f = o.finalizacao

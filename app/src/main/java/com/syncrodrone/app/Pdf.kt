@@ -76,7 +76,7 @@ object Pdf {
         bloco("Status", os.status.rotulo + if (os.unidadeNome.isNotBlank()) " · Unidade ${os.unidadeNome}" else "")
         bloco("Data de entrada", formatarData(os.data))
         bloco("Cliente", os.cliente + if (os.telefone.isNotBlank()) " · ${os.telefone}" else "")
-        bloco("Aeronave", os.aeronave + if (os.serie.isNotBlank()) " · Nº de série ${os.serie}" else "")
+        bloco("Equipamento", os.aeronave + if (os.serie.isNotBlank()) " · Frota / SN ${os.serie}" else "")
         bloco("Tipo de manutenção", os.tipo.rotulo + if (os.tipo == TipoManutencao.Corretiva && os.categoria.isNotBlank()) " · ${os.categoria}" else "")
         if (os.tipo == TipoManutencao.Corretiva) bloco("Problema / quadro apresentado", os.problema)
 
@@ -122,7 +122,7 @@ object Pdf {
         os.finalizacao?.let { f ->
             bloco("Serviço executado", f.servicoExecutado)
             bloco("Mão de obra", formatarHoras(f.minutosMaoDeObra))
-            bloco("Teste de voo", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
+            bloco("Teste de funcionamento", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
             if (f.checklist.isNotEmpty()) {
                 bloco("Checklist da preventiva", f.checklist.joinToString("   ") { (if (it.ok) "[OK] " else "[  ] ") + it.nome })
             }
@@ -145,7 +145,7 @@ object Pdf {
                     (if (e.terceiro) ", em nome do proprietário ${e.proprietarioNome}" else if (e.cpf.isNotBlank()) ", proprietário" else "") +
                     " em ${dataHora.format(e.em)}" +
                     (if (e.unidadeNome.isNotBlank()) ", na unidade ${e.unidadeNome}." else ".") +
-                    (if (e.cpf.isNotBlank()) " Declarou estar retirando a aeronave após a conclusão do serviço." else ""),
+                    (if (e.cpf.isNotBlank()) " Declarou estar retirando o equipamento após a conclusão do serviço." else ""),
             )
             val assinatura = Fotos.imagem(ctx, e.assinatura)
             if (assinatura != null) {

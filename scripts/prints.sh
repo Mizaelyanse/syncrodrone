@@ -42,7 +42,7 @@ print inicio_tecnico
 tap "texto=Registrar OS"; sleep 2
 print os_vazia
 # Aeronave que já passou pela oficina: o nº de série preenche o resto
-digita "Nº de série" "1581F45"
+digita "Frota / SN" "1581F45"
 esconde_teclado
 sleep 1
 print serie_conhecida
@@ -135,7 +135,7 @@ print entregar_assinatura
 tap "texto=Confirmar entrega"; sleep 3
 rola_topo
 print os_entregue
-acao "Histórico desta aeronave"
+acao "Histórico deste equipamento"
 print historico_aeronave
 voltar
 voltar
@@ -144,7 +144,7 @@ voltar
 reinicia
 tap "texto=Registros"; sleep 2
 print registros_anos
-tap "contem=Aeronaves"; sleep 2
+tap "contem=Equipamentos"; sleep 2
 print registros_por_aeronave
 tap "contem=Registros ("; sleep 1
 ANO=$(date +%Y)
@@ -179,7 +179,7 @@ voltar
 # Busca (lupa) direto, sem abrir pastas, e PDF de uma OS completa
 reinicia
 tap "texto=Registros"; sleep 2
-digita "Buscar cliente, aeronave, série ou nº" "santa luzia"
+digita "Buscar cliente, equipamento, frota/SN ou nº" "santa luzia"
 esconde_teclado
 sleep 1
 print busca_cliente

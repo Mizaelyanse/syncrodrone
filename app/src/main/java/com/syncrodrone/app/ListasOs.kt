@@ -84,7 +84,7 @@ internal fun ConteudoAndamento(abertas: List<OrdemServico>, abrir: (Int) -> Unit
                 }
             }
         }
-        if (abertas.isEmpty()) Text("Nenhuma aeronave na oficina.", modifier = Modifier.padding(top = 12.dp))
+        if (abertas.isEmpty()) Text("Nenhum equipamento na oficina.", modifier = Modifier.padding(top = 12.dp))
         return
     }
 
@@ -99,7 +99,7 @@ internal fun ConteudoAndamento(abertas: List<OrdemServico>, abrir: (Int) -> Unit
         Text("‹ pastas", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     }
     val lista = abertas.filter { it.status in g.status }.sortedBy { it.data }
-    if (lista.isEmpty()) Text("Nenhuma aeronave nesta pasta.")
+    if (lista.isEmpty()) Text("Nenhum equipamento nesta pasta.")
     val prazo = LocalRegras.current.prazoAtraso
     lista.forEach { o ->
         Card(
@@ -143,7 +143,7 @@ internal fun CartaoOs(o: OrdemServico, abrir: () -> Unit) {
             Text("${o.cliente} — ${o.aeronave}")
             Text(
                 listOfNotNull(
-                    o.serie.takeIf { it.isNotBlank() }?.let { "Série $it" },
+                    o.serie.takeIf { it.isNotBlank() }?.let { "Frota/SN $it" },
                     o.unidadeNome.takeIf { it.isNotBlank() },
                     o.categoria.takeIf { it.isNotBlank() },
                 ).joinToString(" · "),
@@ -183,7 +183,7 @@ internal fun MenuFiltro(rotulo: String, valor: String?, opcoes: List<String>, es
 @Composable
 internal fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar: () -> Unit, abrir: (Int) -> Unit) {
     val lista = todas.filter { normalizar(it.serie) == normalizar(serie) }.sortedByDescending { it.data }
-    TelaComVoltar("Histórico da aeronave", voltar) {
+    TelaComVoltar("Histórico do equipamento", voltar) {
         val ultima = lista.firstOrNull()
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -191,7 +191,7 @@ internal fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar:
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(ultima?.aeronave ?: "", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Nº de série: $serie")
+                Text("Frota / SN: $serie")
                 Text("Cliente: ${lista.map { it.cliente }.distinct().joinToString(", ")}")
             }
         }
@@ -208,7 +208,7 @@ internal fun HistoricoAeronave(serie: String, todas: List<OrdemServico>, voltar:
                 "Mão de obra total: ${formatarHoras(minutos)}",
         )
         if (pecas.isNotEmpty()) {
-            Item("Peças já trocadas nesta aeronave", pecas.joinToString("\n") { "${it.quantidade}× ${it.nome}" })
+            Item("Peças já trocadas neste equipamento", pecas.joinToString("\n") { "${it.quantidade}× ${it.nome}" })
         }
         Titulo("Ordens de serviço")
         lista.forEach { o -> CartaoOs(o) { abrir(o.numero) } }
@@ -315,7 +315,7 @@ internal fun ListaAeronaves(lista: List<OrdemServico>, abrir: (String) -> Unit) 
         .groupBy { normalizar(it.serie) }
         .values
         .sortedByDescending { l -> l.maxOf { it.data } }
-    Text("${grupos.size} aeronave(s)", style = MaterialTheme.typography.bodySmall)
+    Text("${grupos.size} equipamento(s)", style = MaterialTheme.typography.bodySmall)
     grupos.forEach { l ->
         val ultima = l.maxBy { it.data }
         val aberta = l.firstOrNull { it.status.aberta }

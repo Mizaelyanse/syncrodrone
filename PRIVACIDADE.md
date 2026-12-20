@@ -11,7 +11,7 @@ O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvol
 - Instagram: @blvckbloc (instagram.com/blvckbloc)
 
 ## 2. Papéis de cada um
-- A **oficina** (empresa que contrata o SYNCRONAG) decide quais dados registra sobre os próprios clientes e aeronaves. Para esses dados, a oficina é a **controladora** e a SYNCRONAG é a **operadora**, que guarda e processa os dados em nome da oficina.
+- A **oficina** (empresa que contrata o SYNCRONAG) decide quais dados registra sobre os próprios clientes e equipamentos. Para esses dados, a oficina é a **controladora** e a SYNCRONAG é a **operadora**, que guarda e processa os dados em nome da oficina.
 - Para os dados das **contas de acesso** (administradores e técnicos), a SYNCRONAG é a controladora.
 
 ## 3. Dados que o app usa
@@ -22,10 +22,10 @@ O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvol
 
 **Ordens de serviço (registradas pela oficina):**
 - nome e telefone/WhatsApp do cliente da oficina;
-- modelo e número de série da aeronave, problema, peças, serviço executado e tempos de mão de obra;
-- fotos da aeronave tiradas pela oficina;
-- assinatura feita na tela por quem retira a aeronave, e a assinatura eletrônica do técnico (feita com a senha dele);
-- nome e CPF de quem retira a aeronave e, quando não é o proprietário, o nome do proprietário em nome de quem retira (para comprovar a retirada);
+- modelo e frota / número de série do equipamento, problema, peças, serviço executado e tempos de mão de obra;
+- fotos do equipamento tiradas pela oficina;
+- assinatura feita na tela por quem retira o equipamento, e a assinatura eletrônica do técnico (feita com a senha dele);
+- nome e CPF de quem retira o equipamento e, quando não é o proprietário, o nome do proprietário em nome de quem retira (para comprovar a retirada);
 - histórico de andamento, edições e versões anteriores (auditoria).
 
 **Plugin Estoque e Financeiro (quando a oficina contrata):**

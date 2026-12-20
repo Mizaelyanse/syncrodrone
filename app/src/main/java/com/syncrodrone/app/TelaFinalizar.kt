@@ -134,7 +134,7 @@ fun TelaFinalizar(
                 )
             }
 
-            Titulo("Teste de voo realizado?")
+            Titulo("Teste de funcionamento realizado?")
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilterChip(selected = testeVoo == true, onClick = { testeVoo = true }, label = { Text("Sim") })
                 FilterChip(selected = testeVoo == false, onClick = { testeVoo = false }, label = { Text("Não") })
@@ -142,7 +142,7 @@ fun TelaFinalizar(
             OutlinedTextField(
                 value = testeObs,
                 onValueChange = { testeObs = it },
-                label = { Text("Observação do teste de voo") },
+                label = { Text("Observação do teste de funcionamento") },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -209,8 +209,8 @@ fun TelaFinalizar(
                         servico.isBlank() -> "Descreva o serviço executado."
                         totalMin <= 0 -> "Informe o tempo de mão de obra."
                         (minutos.toIntOrNull() ?: 0) >= 60 -> "Minutos devem ser de 0 a 59."
-                        testeVoo == null -> "Informe se o teste de voo foi realizado."
-                        testeObs.isBlank() -> "Escreva a observação do teste de voo."
+                        testeVoo == null -> "Informe se o teste de funcionamento foi realizado."
+                        testeObs.isBlank() -> "Escreva a observação do teste de funcionamento."
                         preventiva && checklistDaOficina.any { it !in marcados && it !in problemas } ->
                             "Responda todos os itens do checklist (OK ou Problema)."
                         !semExtras && extras.isEmpty() -> "Adicione as peças adicionais ou marque \"Nenhuma peça adicional\"."
@@ -287,7 +287,7 @@ fun TelaEntregar(
                 Text("Serviço: ${it.servicoExecutado}", style = MaterialTheme.typography.bodyMedium)
                 Text("Mão de obra: ${formatarHoras(it.minutosMaoDeObra)}", style = MaterialTheme.typography.bodyMedium)
             }
-            Text("Quem está retirando a aeronave?", fontWeight = FontWeight.SemiBold)
+            Text("Quem está retirando o equipamento?", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 FilterChip(
                     selected = !terceiro,
@@ -303,12 +303,12 @@ fun TelaEntregar(
             CampoNome(if (terceiro) "Nome completo de quem está retirando" else "Nome completo do proprietário", retiradoPor) { retiradoPor = it }
             CampoCpf(if (terceiro) "CPF de quem está retirando" else "CPF do proprietário", cpf) { cpf = it }
             if (terceiro) {
-                Text("Dados do proprietário da aeronave", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                Text("Dados do proprietário do equipamento", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 CampoNome("Nome completo do proprietário", proprietario) { proprietario = it }
             }
             // Declaração que a pessoa assina
             Text(
-                "Declaro que estou retirando a aeronave ${os.aeronave} (série ${os.serie.ifBlank { "—" }}), OS nº %04d, ".format(os.numero) +
+                "Declaro que estou retirando o equipamento ${os.aeronave} (frota/SN ${os.serie.ifBlank { "—" }}), OS nº %04d, ".format(os.numero) +
                     (if (terceiro) "em nome do proprietário ${proprietario.trim().ifBlank { "____" }}, " else "como proprietário, ") +
                     "na data de hoje, após a conclusão do serviço.",
                 style = MaterialTheme.typography.bodyMedium,

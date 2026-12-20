@@ -92,9 +92,9 @@ data class EventoStatus(val status: StatusOs, val obs: String, val porNome: Stri
 data class ItemChecklist(val nome: String, val ok: Boolean)
 
 val CHECKLIST_PREVENTIVA = listOf(
-    "Hélices", "Motores", "Braços e travas", "Baterias (ciclos e estufamento)",
-    "Bomba de pulverização", "Bicos e filtros", "Radar e sensores de obstáculo",
-    "GPS / RTK", "Calibração da IMU e bússola", "Cabos e conectores",
+    "Limpeza geral", "Fixações e parafusos", "Cabos e conectores", "Motores",
+    "Baterias / alimentação", "Filtros", "Mangueiras e vedações", "Sensores",
+    "Lubrificação", "Atualização de software",
 )
 
 /** Fechamento do serviço, assinado pelo mecânico. */

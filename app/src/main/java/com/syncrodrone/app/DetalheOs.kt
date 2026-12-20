@@ -100,7 +100,7 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -
         }
         HorizontalDivider()
     }
-    Item("Aeronave", os.aeronave + if (os.serie.isNotBlank()) "\nNº de série: ${os.serie}" else "")
+    Item("Equipamento", os.aeronave + if (os.serie.isNotBlank()) "\nFrota / SN: ${os.serie}" else "")
     Item("Manutenção", os.tipo.rotulo + if (os.tipo == TipoManutencao.Corretiva && os.categoria.isNotBlank()) " · ${os.categoria}" else "")
     if (os.tipo == TipoManutencao.Corretiva) Item("Problema / quadro apresentado", os.problema)
     Item(
@@ -124,7 +124,7 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -
         Titulo("Finalização")
         Item("Serviço executado", f.servicoExecutado)
         Item("Mão de obra", formatarHoras(f.minutosMaoDeObra))
-        Item("Teste de voo", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
+        Item("Teste de funcionamento", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
         if (f.checklist.isNotEmpty()) {
             Item("Checklist da preventiva", f.checklist.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + it.nome })
         }

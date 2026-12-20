@@ -22,19 +22,15 @@ object Inteligencia {
 
     /** Categorias do problema e o que conferir quando ele se repete. */
     val CATEGORIAS: Map<String, List<String>> = linkedMapOf(
-        "Motor" to listOf("ESC do mesmo braço", "Cabos e conector do motor", "Rolamento do motor", "Hélice desbalanceada", "Superaquecimento / obstrução"),
-        "ESC" to listOf("Motor do mesmo braço (curto)", "Umidade ou oxidação", "Conectores de força", "Firmware do ESC", "Tensão da bateria"),
-        "Hélice" to listOf("Fixação e torque", "Desgaste do adaptador", "Balanceamento", "Colisões na operação"),
-        "Bateria" to listOf("Ciclos e estufamento", "Conectores de carga", "Carregador", "Temperatura de uso", "Células desbalanceadas"),
-        "Bomba / pulverização" to listOf("Filtros", "Mangueiras e conexões", "Sensor de vazão", "Calibração da bomba", "Resíduo de calda"),
-        "Bicos / filtros" to listOf("Entupimento por calda", "Pressão de trabalho", "Tipo de bico", "Filtro do tanque"),
-        "GPS / RTK" to listOf("Antena e cabo", "Interferência no local", "Calibração da bússola", "Base RTK", "Firmware"),
-        "Radar / sensores" to listOf("Sujeira na lente / radar", "Fixação", "Calibração", "Firmware", "Dano por impacto"),
-        "Gimbal / câmera" to listOf("Cabo flat", "Motores do gimbal", "Calibração", "Impacto", "Umidade"),
-        "Estrutura / queda" to listOf("Trincas nos braços e travas", "Parafusos", "Alinhamento dos motores", "Causa da queda nos logs de voo"),
-        "Rádio / controle" to listOf("Antenas", "Interferência", "Link e pareamento", "Firmware", "Bateria do controle"),
-        "Software / firmware" to listOf("Versão do firmware", "Calibrações após atualizar", "Logs de voo", "Parâmetros"),
-        "Outro" to listOf("Histórico completo da aeronave"),
+        "Motor" to listOf("Superaquecimento", "Rolamentos", "Vibração e fixação", "Cabos e conectores do motor", "Lubrificação"),
+        "Elétrica" to listOf("Cabos e conectores", "Fusíveis e relés", "Umidade ou oxidação", "Curto-circuito", "Tensão de alimentação"),
+        "Bateria / alimentação" to listOf("Ciclos e desgaste", "Carregador", "Conectores de carga", "Temperatura de uso"),
+        "Eletrônica / placa" to listOf("Umidade", "Firmware", "Conectores", "Alimentação da placa", "Dano por impacto"),
+        "Hidráulica / pneumática" to listOf("Mangueiras e conexões", "Vazamentos", "Filtros", "Pressão de trabalho", "Bomba"),
+        "Mecânica / estrutura" to listOf("Trincas", "Parafusos e fixação", "Alinhamento", "Desgaste de peças", "Causa de queda ou impacto"),
+        "Sensores" to listOf("Sujeira", "Calibração", "Fixação", "Firmware", "Cabo do sensor"),
+        "Software / firmware" to listOf("Versão do firmware", "Calibrações após atualizar", "Registros de erro", "Parâmetros"),
+        "Outro" to listOf("Histórico completo do equipamento"),
     )
 
     /** Categoria usada automaticamente na manutenção preventiva. */
@@ -69,7 +65,7 @@ object Inteligencia {
             if (dias in 0..regras.retornoDias) {
                 alertas += Alerta(
                     "Retorno",
-                    "esta aeronave saiu há $dias dia(s) (OS nº %04d, ${ant.categoria.ifBlank { ant.tipo.rotulo }}). Possível garantia ou retrabalho."
+                    "este equipamento saiu há $dias dia(s) (OS nº %04d, ${ant.categoria.ifBlank { ant.tipo.rotulo }}). Possível garantia ou retrabalho."
                         .format(ant.numero),
                     avisarAdm = true,
                 )
@@ -82,7 +78,7 @@ object Inteligencia {
             if (repetidas.isNotEmpty()) {
                 alertas += Alerta(
                     "Mesmo problema",
-                    "\"$categoria\" já apareceu ${repetidas.size} vez(es) nesta aeronave (OS nº " +
+                    "\"$categoria\" já apareceu ${repetidas.size} vez(es) neste equipamento (OS nº " +
                         repetidas.joinToString(", ") { "%04d".format(it.numero) } + "). Pode ser outra a causa.",
                     regras.categorias[categoria] ?: CATEGORIAS[categoria] ?: emptyList(),
                     avisarAdm = true,
@@ -99,7 +95,7 @@ object Inteligencia {
             if (antes.isNotEmpty()) {
                 alertas += Alerta(
                     "Mesma peça",
-                    "\"${p.nome}\" já foi trocada nesta aeronave nos últimos $MESMA_PECA_DIAS dias (OS nº " +
+                    "\"${p.nome}\" já foi trocada neste equipamento nos últimos $MESMA_PECA_DIAS dias (OS nº " +
                         antes.joinToString(", ") { "%04d".format(it.numero) } + "). Verifique o que está danificando a peça.",
                     avisarAdm = true,
                 )
@@ -115,7 +111,7 @@ object Inteligencia {
             if (series.size >= FROTA_MIN_AERONAVES) {
                 alertas += Alerta(
                     "Padrão da frota",
-                    "\"$categoria\" em ${series.size} aeronaves $aeronave nos últimos $FROTA_DIAS dias. Pode ser defeito do modelo ou de lote.",
+                    "\"$categoria\" em ${series.size} equipamentos $aeronave nos últimos $FROTA_DIAS dias. Pode ser defeito do modelo ou de lote.",
                     avisarAdm = true,
                 )
             }

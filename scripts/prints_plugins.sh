@@ -79,8 +79,8 @@ entra "Oficina Demo" "carlos" "carlos123"
 tap "texto=Registrar OS"; sleep 2
 digita "Cliente" "Fazenda Esperança"
 digita "Telefone / WhatsApp do cliente" "16998887766"
-digita "Aeronave (modelo)" "DJI Agras T40"
-digita "Nº de série" "1600Z99"
+digita "Equipamento (modelo)" "DJI Agras T40"
+digita "Frota / SN" "1600Z99"
 esconde_teclado
 tap "texto=Corretiva"; sleep 1
 tap "contem=Categoria do problema"; sleep 1

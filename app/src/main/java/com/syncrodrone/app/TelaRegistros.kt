@@ -197,7 +197,7 @@ fun TelaRegistros(
             ) {
                 FilterChip(selected = aba == "andamento", onClick = { aba = "andamento" }, label = { Text("Andamento (${abertas.size})") })
                 FilterChip(selected = aba == "registros", onClick = { aba = "registros" }, label = { Text("Registros (${encerradas.size})") })
-                FilterChip(selected = aba == "aeronaves", onClick = { aba = "aeronaves" }, label = { Text("Aeronaves") })
+                FilterChip(selected = aba == "aeronaves", onClick = { aba = "aeronaves" }, label = { Text("Equipamentos") })
             }
         }
 
@@ -205,7 +205,7 @@ fun TelaRegistros(
         if (aba != "andamento") OutlinedTextField(
             value = busca,
             onValueChange = { busca = it },
-            label = { Text("Buscar cliente, aeronave, série ou nº") },
+            label = { Text("Buscar cliente, equipamento, frota/SN ou nº") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -280,7 +280,7 @@ fun TelaRegistros(
                         registrar = { servidor.registrarAcesso(sessao, it) },
                     ) { Planilha.ordens(lista) }
                 }
-                if (encerradas.isEmpty()) Text("Nenhuma OS entregue ainda. As OS chegam aqui depois da retirada da aeronave.")
+                if (encerradas.isEmpty()) Text("Nenhuma OS entregue ainda. As OS chegam aqui depois da retirada do equipamento.")
                 else if (lista.isEmpty()) Text("Nada encontrado.")
 
                 when {

@@ -64,7 +64,7 @@ fun TelaRegras(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, salvou: (
             )
         }
         Text(
-            "Atraso: OS aberta há mais dias úteis que isso. Retorno: aeronave que volta até esses dias depois de sair.",
+            "Atraso: OS aberta há mais dias úteis que isso. Retorno: equipamento que volta até esses dias depois de sair.",
             style = MaterialTheme.typography.bodySmall,
         )
 

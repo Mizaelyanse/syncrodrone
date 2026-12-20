@@ -1,5 +1,10 @@
 package com.syncrodrone.app
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -65,157 +70,211 @@ fun TelaGraficos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         (meses == 0 || it.data >= agora - meses * 30L * DIA) && (unidade == null || it.unidadeNome == unidade)
     }
 
-    TelaComVoltar("Gráficos", voltar) {
-        // ---------- Filtros (uma linha, acima de tudo) ----------
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf(3 to "3 meses", 6 to "6 meses", 12 to "12 meses", 0 to "Tudo").forEach { (m, r) ->
-                FilterChip(selected = meses == m, onClick = { meses = m }, label = { Text(r) })
+    var aberto by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = aberto != null) { aberto = null }
+
+    // ---------- Os dados de cada gráfico (iguais aos de antes) ----------
+    val abertas = todas.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
+    val atrasadasAgora = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
+    val prontas = periodo.filter { it.finalizacao != null }
+    val mediaPronto = if (prontas.isEmpty()) 0.0 else prontas.map { Inteligencia.diasNaOficina(it, agora) }.average()
+    val noPrazo = if (prontas.isEmpty()) 0 else prontas.count { !Inteligencia.atrasada(it, agora, regras.prazoAtraso) } * 100 / prontas.size
+    val retornos = periodo.count { it.retorno }
+    val quebra = periodo.filter { it.tipo == TipoManutencao.Corretiva && it.categoria.isNotBlank() }
+        .groupingBy { it.categoria }.eachCount().toList().sortedByDescending { it.second }.map { it.first to it.second.toDouble() }
+    val etapas = listOf(StatusOs.Recebido, StatusOs.EmDiagnostico, StatusOs.AguardandoPeca, StatusOs.Aguardando, StatusOs.EmManutencao)
+    val porOs = periodo.map { Inteligencia.diasPorStatus(it, agora) }
+    val parado = etapas.map { st -> val c = porOs.mapNotNull { it[st] }; st.rotulo to (if (c.isEmpty()) 0.0 else c.average()) }
+    val atrasadas = periodo.filter { Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
+    val causas = atrasadas.groupingBy { Inteligencia.causaAtraso(it, agora) }.eachCount().toList()
+        .sortedByDescending { it.second }.map { it.first to it.second.toDouble() }
+    val pecas = periodo.flatMap { it.pecas + (it.finalizacao?.pecasExtras ?: emptyList()) }.groupBy { normalizar(it.nome) }
+        .map { (_, l) -> l.first().nome to l.sumOf { it.quantidade }.toDouble() }.sortedByDescending { it.second }
+    val modelos = periodo.groupingBy { it.aeronave }.eachCount().toList().sortedByDescending { it.second }.map { it.first to it.second.toDouble() }
+    val voltam = periodo.groupBy { normalizar(it.serie) }.filter { it.value.size > 1 }
+        .map { (_, l) -> "${l.first().aeronave} · ${l.first().serie}\n${l.first().cliente}" to l.size.toDouble() }.sortedByDescending { it.second }
+    val tecnicos = periodo.mapNotNull { it.finalizacao }.groupBy { it.tecnicoNome }
+        .map { (n, l) -> "$n (${l.size} OS)" to l.sumOf { it.minutosMaoDeObra } / 60.0 }.sortedByDescending { it.second }
+    val porUnidade = periodo.groupBy { it.unidadeNome }.map { (u, l) ->
+        val p = l.filter { it.finalizacao != null }
+        val media = if (p.isEmpty()) 0.0 else p.map { Inteligencia.diasNaOficina(it, agora) }.average()
+        "$u · média %.1f dias úteis".format(media) to l.size.toDouble()
+    }.sortedByDescending { it.second }
+    val porTipo = periodo.groupingBy { it.tipo.rotulo }.eachCount().toList().map { it.first to it.second.toDouble() }
+
+    fun destaque(l: List<Pair<String, Double>>, f: (Double) -> String): String {
+        val total = l.sumOf { it.second }
+        val t = l.firstOrNull() ?: return "Sem dados no período"
+        return "${t.first.substringBefore("\n")} · " + if (total > 0) "${(t.second * 100 / total).toInt()}%" else f(t.second)
+    }
+
+    val graficos = buildList {
+        add(Grafico("resumo", "Resumo do período", "${periodo.size} OS · $atrasadasAgora atrasada(s) agora", null, porTipo) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Numero("OS no período", "${periodo.size}", Modifier.weight(1f))
+                Numero("Na oficina agora", "${abertas.size}", Modifier.weight(1f))
             }
-        }
-        if (unidades.size > 1) {
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(selected = unidade == null, onClick = { unidade = null }, label = { Text("Todas as unidades") })
-                unidades.forEach { u -> FilterChip(selected = unidade == u, onClick = { unidade = u }, label = { Text(u) }) }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Numero("Atrasadas agora", "$atrasadasAgora", Modifier.weight(1f), alerta = atrasadasAgora > 0)
+                Numero("Tempo médio até ficar pronta", "%.1f dias úteis".format(mediaPronto), Modifier.weight(1f))
             }
-        }
-        Spacer(Modifier.height(12.dp))
-
-        if (periodo.isEmpty()) {
-            Text("Nenhuma OS no período escolhido.")
-            return@TelaComVoltar
-        }
-
-        // ---------- Números principais ----------
-        val abertas = todas.filter { it.status.aberta && (unidade == null || it.unidadeNome == unidade) }
-        val atrasadasAgora = abertas.count { it.finalizacao == null && Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
-        val prontas = periodo.filter { it.finalizacao != null }
-        val mediaPronto = if (prontas.isEmpty()) 0.0 else prontas.map { Inteligencia.diasNaOficina(it, agora) }.average()
-        val noPrazo = if (prontas.isEmpty()) 0 else prontas.count { !Inteligencia.atrasada(it, agora, regras.prazoAtraso) } * 100 / prontas.size
-        val retornos = periodo.count { it.retorno }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Numero("OS no período", "${periodo.size}", Modifier.weight(1f))
-            Numero("Na oficina agora", "${abertas.size}", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Numero("Atrasadas agora", "$atrasadasAgora", Modifier.weight(1f), alerta = atrasadasAgora > 0)
-            Numero("Tempo médio até ficar pronta", "%.1f dias úteis".format(mediaPronto), Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Numero("Entregues no prazo (≤ ${regras.prazoAtraso} dias úteis)", "$noPrazo%", Modifier.weight(1f))
-            Numero("Retornos", "$retornos (${if (periodo.isEmpty()) 0 else retornos * 100 / periodo.size}%)", Modifier.weight(1f))
-        }
-
-        // ---------- OS por mês ----------
-        CartaoGrafico("OS por mês", "Preventiva e corretiva") {
-            OsPorMes(periodo, azul, laranja)
-        }
-
-        // ---------- O que mais quebra ----------
-        CartaoGrafico("O que mais quebra", "Categoria do problema nas corretivas") {
-            Barras(
-                periodo.filter { it.tipo == TipoManutencao.Corretiva && it.categoria.isNotBlank() }
-                    .groupingBy { it.categoria }.eachCount().toList().sortedByDescending { it.second }
-                    .map { it.first to it.second.toDouble() },
-                azul,
-            ) { "${it.toInt()} OS" }
-        }
-
-        // ---------- Onde a aeronave fica parada ----------
-        CartaoGrafico(
-            "Onde a aeronave fica parada",
-            "Média de dias em cada etapa, até ficar pronta",
-        ) {
-            val etapas = listOf(StatusOs.Recebido, StatusOs.EmDiagnostico, StatusOs.AguardandoPeca, StatusOs.Aguardando, StatusOs.EmManutencao)
-            val porOs = periodo.map { Inteligencia.diasPorStatus(it, agora) }
-            Barras(
-                etapas.map { st ->
-                    val comEtapa = porOs.mapNotNull { it[st] }
-                    st.rotulo to (if (comEtapa.isEmpty()) 0.0 else comEtapa.average())
-                },
-                azul,
-                ordenar = false,
-            ) { "%.1f dias".format(it) }
-        }
-
-        // ---------- Por que atrasou ----------
-        val atrasadas = periodo.filter { Inteligencia.atrasada(it, agora, regras.prazoAtraso) }
-        CartaoGrafico(
-            "Por que atrasou",
-            "${atrasadas.size} OS passaram de ${regras.prazoAtraso} dias úteis. " +
-                "Falta de peça: mais tempo em \"Aguardando peça\"; demora operacional: nas outras etapas.",
-        ) {
-            Barras(
-                atrasadas.groupingBy { Inteligencia.causaAtraso(it, agora) }.eachCount().toList()
-                    .sortedByDescending { it.second }.map { it.first to it.second.toDouble() },
-                laranja,
-            ) { "${it.toInt()} OS" }
-        }
-
-        // ---------- Peças mais trocadas ----------
-        CartaoGrafico("Peças mais trocadas", "Unidades trocadas (entrada + adicionais)") {
-            val pecas = periodo.flatMap { it.pecas + (it.finalizacao?.pecasExtras ?: emptyList()) }
-            Barras(
-                pecas.groupBy { normalizar(it.nome) }
-                    .map { (_, l) -> l.first().nome to l.sumOf { it.quantidade }.toDouble() }
-                    .sortedByDescending { it.second }.take(8),
-                azul,
-            ) { "${it.toInt()} un." }
-        }
-
-        // ---------- Modelos que mais entram ----------
-        CartaoGrafico("Modelos que mais entram na oficina", "OS por modelo de aeronave") {
-            Barras(
-                periodo.groupingBy { it.aeronave }.eachCount().toList().sortedByDescending { it.second }
-                    .map { it.first to it.second.toDouble() }.take(8),
-                azul,
-            ) { "${it.toInt()} OS" }
-        }
-
-        // ---------- Aeronaves que mais voltam ----------
-        val porAeronave = periodo.groupBy { normalizar(it.serie) }.filter { it.value.size > 1 }
-        if (porAeronave.isNotEmpty()) {
-            CartaoGrafico("Aeronaves que mais voltam", "Mais de uma OS no período") {
-                Barras(
-                    porAeronave.map { (_, l) -> "${l.first().aeronave} · ${l.first().serie}\n${l.first().cliente}" to l.size.toDouble() }
-                        .sortedByDescending { it.second }.take(6),
-                    laranja,
-                ) { "${it.toInt()} OS" }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Numero("Entregues no prazo (≤ ${regras.prazoAtraso} dias úteis)", "$noPrazo%", Modifier.weight(1f))
+                Numero("Retornos", "$retornos (${if (periodo.isEmpty()) 0 else retornos * 100 / periodo.size}%)", Modifier.weight(1f))
             }
-        }
+        })
+        add(Grafico("mes", "OS por mês", "Preventiva e corretiva", null, porTipo) { OsPorMes(periodo, azul, laranja) })
+        add(Grafico("quebra", "O que mais quebra", destaque(quebra) { "${it.toInt()} OS" }, quebra, null) {
+            Barras(quebra, azul) { "${it.toInt()} OS" }
+        })
+        add(Grafico("pecas", "Peças mais trocadas", destaque(pecas) { "${it.toInt()} un." }, pecas, null) {
+            Barras(pecas.take(12), azul) { "${it.toInt()} un." }
+        })
+        add(Grafico("parado", "Onde o equipamento fica parado", parado.maxByOrNull { it.second }?.let { "Mais tempo em ${it.first}" } ?: "", parado.filter { it.second > 0 }, null) {
+            Barras(parado, azul, ordenar = false) { "%.1f dias".format(it) }
+        })
+        add(Grafico("atraso", "Por que atrasou", "${atrasadas.size} OS passaram de ${regras.prazoAtraso} dias úteis", causas, null) {
+            Barras(causas, laranja) { "${it.toInt()} OS" }
+        })
+        add(Grafico("modelos", "Modelos que mais entram", destaque(modelos) { "${it.toInt()} OS" }, modelos, null) {
+            Barras(modelos.take(12), azul) { "${it.toInt()} OS" }
+        })
+        if (voltam.isNotEmpty()) add(Grafico("voltam", "Equipamentos que mais voltam", "${voltam.size} com mais de uma OS", voltam, null) {
+            Barras(voltam.take(10), laranja) { "${it.toInt()} OS" }
+        })
+        add(Grafico("tecnicos", "Mão de obra por técnico", destaque(tecnicos) { "%.1f h".format(it) }, tecnicos, null) {
+            Barras(tecnicos, azul) { "%.1f h".format(it) }
+        })
+        if (unidade == null && unidades.size > 1) add(Grafico("unidades", "Unidades", destaque(porUnidade) { "${it.toInt()} OS" }, porUnidade, null) {
+            Barras(porUnidade, azul) { "${it.toInt()} OS" }
+        })
+    }
+    val g = graficos.firstOrNull { it.id == aberto }
 
-        // ---------- Técnicos ----------
-        CartaoGrafico("Mão de obra por técnico", "Horas nas OS finalizadas") {
-            val fins = periodo.mapNotNull { it.finalizacao }
-            Barras(
-                fins.groupBy { it.tecnicoNome }
-                    .map { (n, l) -> "$n (${l.size} OS)" to l.sumOf { it.minutosMaoDeObra } / 60.0 }
-                    .sortedByDescending { it.second },
-                azul,
-            ) { "%.1f h".format(it) }
-        }
-
-        // ---------- Unidades ----------
-        if (unidade == null && unidades.size > 1) {
-            CartaoGrafico("Unidades", "OS no período e tempo médio até ficar pronta") {
-                Barras(
-                    periodo.groupBy { it.unidadeNome }.map { (u, l) ->
-                        val p = l.filter { it.finalizacao != null }
-                        val media = if (p.isEmpty()) 0.0 else p.map { Inteligencia.diasNaOficina(it, agora) }.average()
-                        "$u · média %.1f dias úteis".format(media) to l.size.toDouble()
-                    }.sortedByDescending { it.second },
-                    azul,
-                ) { "${it.toInt()} OS" }
+    TelaComVoltar(g?.titulo ?: "Gráficos", { if (g != null) aberto = null else voltar() }) {
+        if (g == null) {
+            // ---------- Filtros (uma linha, acima de tudo) ----------
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(3 to "3 meses", 6 to "6 meses", 12 to "12 meses", 0 to "Tudo").forEach { (m, r) ->
+                    FilterChip(selected = meses == m, onClick = { meses = m }, label = { Text(r) })
+                }
             }
+            if (unidades.size > 1) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = unidade == null, onClick = { unidade = null }, label = { Text("Todas as unidades") })
+                    unidades.forEach { u -> FilterChip(selected = unidade == u, onClick = { unidade = u }, label = { Text(u) }) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (periodo.isEmpty()) {
+                Text("Nenhuma OS no período escolhido.")
+                return@TelaComVoltar
+            }
+            // ---------- Um botão por gráfico: mini gráfico + título + o principal ----------
+            graficos.forEach { gr -> BotaoGrafico(gr, azul) { aberto = gr.id } }
+        } else {
+            // ---------- Gráfico aberto: só ele na tela ----------
+            Text(
+                (if (meses == 0) "Todo o período" else "Últimos $meses meses") + (unidade?.let { " · $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val fatias = g.fatias ?: g.pizza
+            if (!fatias.isNullOrEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    Pizza(fatias, Modifier.size(180.dp))
+                }
+                LegendaPizza(fatias)
+                Spacer(Modifier.height(16.dp))
+            }
+            g.detalhe()
+            Spacer(Modifier.height(24.dp))
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Um gráfico da tela: mini prévia (pizza) e o conteúdo completo quando aberto. */
+internal class Grafico(
+    val id: String,
+    val titulo: String,
+    val resumo: String,
+    /** Fatias da pizza (as maiores + "Outros"). */
+    val fatias: List<Pair<String, Double>>?,
+    /** Pizza alternativa para gráficos que não são de categorias (ex.: preventiva × corretiva). */
+    val pizza: List<Pair<String, Double>>?,
+    val detalhe: @Composable () -> Unit,
+)
+
+/** Cores das fatias (a última é sempre "Outros", em cinza). */
+private val CoresPizza = listOf(
+    Color(0xFF257DE0), Color(0xFFF47230), Color(0xFF2E9E4F), Color(0xFF8B5CF6), Color(0xFFE6A700),
+)
+private val CinzaOutros = Color(0xFF9AA1AE)
+
+/** Junta o que passa de 5 fatias em "Outros". */
+private fun fatiasPizza(l: List<Pair<String, Double>>): List<Pair<String, Double>> {
+    val v = l.filter { it.second > 0 }
+    return if (v.size <= 5) v else v.take(5) + ("Outros" to v.drop(5).sumOf { it.second })
+}
+
+/** Pizza (rosca) simples, sem texto dentro. */
+@Composable
+internal fun Pizza(valores: List<Pair<String, Double>>, modifier: Modifier) {
+    val f = fatiasPizza(valores)
+    val total = f.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
+    Canvas(modifier.semantics { contentDescription = f.joinToString { "${it.first}: ${(it.second * 100 / total).toInt()}%" } }) {
+        var inicio = -90f
+        val espessura = size.minDimension * 0.22f
+        f.forEachIndexed { i, (nome, v) ->
+            val angulo = (v / total * 360).toFloat()
+            drawArc(
+                color = if (nome == "Outros") CinzaOutros else CoresPizza[i % CoresPizza.size],
+                startAngle = inicio, sweepAngle = (angulo - 1.5f).coerceAtLeast(0.5f), useCenter = false,
+                topLeft = Offset(espessura / 2, espessura / 2),
+                size = Size(size.width - espessura, size.height - espessura),
+                style = Stroke(espessura),
+            )
+            inicio += angulo
+        }
+    }
+}
+
+@Composable
+private fun LegendaPizza(valores: List<Pair<String, Double>>) {
+    val f = fatiasPizza(valores)
+    val total = f.sumOf { it.second }.takeIf { it > 0 } ?: 1.0
+    f.forEachIndexed { i, (nome, v) ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(12.dp).background(if (nome == "Outros") CinzaOutros else CoresPizza[i % CoresPizza.size], RoundedCornerShape(3.dp)))
+            Spacer(Modifier.width(10.dp))
+            Text(nome.substringBefore("\n"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text("${(v * 100 / total).toInt()}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** Botão grande do gráfico: mini pizza à esquerda, título e o principal à direita. */
+@Composable
+private fun BotaoGrafico(g: Grafico, azul: Color, abrir: () -> Unit) {
+    Card(
+        onClick = abrir,
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            val f = g.fatias ?: g.pizza
+            if (!f.isNullOrEmpty()) Pizza(f, Modifier.size(52.dp))
+            else Box(Modifier.size(52.dp).background(azul.copy(alpha = 0.12f), RoundedCornerShape(26.dp)))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(g.resumo, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

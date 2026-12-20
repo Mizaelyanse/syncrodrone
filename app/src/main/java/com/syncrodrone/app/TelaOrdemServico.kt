@@ -171,7 +171,7 @@ fun TelaOrdemServico(
             OutlinedTextField(
                 value = serie,
                 onValueChange = { serie = it },
-                label = { Text("Nº de série") },
+                label = { Text("Frota / SN") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.fillMaxWidth(),
@@ -184,7 +184,7 @@ fun TelaOrdemServico(
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Aeronave conhecida (OS nº %04d)".format(conhecida.numero), fontWeight = FontWeight.SemiBold)
+                            Text("Equipamento conhecido (OS nº %04d)".format(conhecida.numero), fontWeight = FontWeight.SemiBold)
                             Text("${conhecida.aeronave} · ${conhecida.cliente} · ${conhecida.telefone}", style = MaterialTheme.typography.bodySmall)
                         }
                         TextButton(onClick = {
@@ -212,7 +212,7 @@ fun TelaOrdemServico(
             OutlinedTextField(
                 value = aeronave,
                 onValueChange = { aeronave = it },
-                label = { Text("Aeronave (modelo)") },
+                label = { Text("Equipamento (modelo)") },
                 placeholder = { Text("Ex.: DJI Agras T40") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -220,7 +220,7 @@ fun TelaOrdemServico(
 
             if (editando == null) {
                 Text(
-                    if (sessao.adm) "Unidade onde o drone está:" else "Unidade (a sua; troque se o drone estiver em outra):",
+                    if (sessao.adm) "Unidade onde o equipamento está:" else "Unidade (a sua; troque se o equipamento estiver em outra):",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 EscolherUnidade(unidades, unidadeId, { unidadeId = it })
@@ -332,8 +332,8 @@ fun TelaOrdemServico(
                     erro = when {
                         cliente.isBlank() -> "Informe o cliente."
                         telefone.count { it.isDigit() } < 10 -> "Informe o telefone do cliente com DDD."
-                        aeronave.isBlank() -> "Informe a aeronave."
-                        serie.isBlank() -> "Informe o nº de série da aeronave."
+                        aeronave.isBlank() -> "Informe o equipamento."
+                        serie.isBlank() -> "Informe a frota / nº de série."
                         editando == null && unidades.none { it.id == unidadeId } -> "Escolha a unidade."
                         tipo == null -> "Escolha: preventiva ou corretiva."
                         tipo == TipoManutencao.Corretiva && categoria.isBlank() -> "Escolha a categoria do problema."
@@ -342,7 +342,7 @@ fun TelaOrdemServico(
                         !semPecas && pecas.any { it.nome.isBlank() } ->
                             "Preencha o nome de todas as peças ou marque \"Nenhuma peça trocada\"."
                         processandoFotos -> "Aguarde as fotos terminarem de carregar."
-                        editando == null && fotos.isEmpty() -> "Adicione pelo menos uma foto da aeronave."
+                        editando == null && fotos.isEmpty() -> "Adicione pelo menos uma foto do equipamento."
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }

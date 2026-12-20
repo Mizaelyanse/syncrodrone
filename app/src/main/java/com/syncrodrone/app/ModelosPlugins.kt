@@ -25,12 +25,12 @@ val PLUGINS = listOf(
     ),
     Plugin(
         "clientes", "Clientes e frota",
-        "Cadastro de clientes e aeronaves: ao digitar o nº de série, a OS se preenche sozinha.",
+        "Cadastro de clientes e equipamentos: ao digitar a frota / nº de série, a OS se preenche sozinha.",
         pronto = false,
     ),
     Plugin(
         "garantia", "Garantia",
-        "Prazo de garantia por serviço e aviso quando a aeronave volta dentro da garantia.",
+        "Prazo de garantia por serviço e aviso quando o equipamento volta dentro da garantia.",
         pronto = false,
     ),
 )

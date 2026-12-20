@@ -48,7 +48,7 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
         unidadeNome = unidade.nome,
         retorno = alertas.any { it.titulo == "Retorno" },
         alertas = alertas.map { it.resumo() },
-        historico = listOf(EventoStatus(StatusOs.Recebido, "Drone recebido na unidade ${unidade.nome}", s.nome, os.assinadaEm)) +
+        historico = listOf(EventoStatus(StatusOs.Recebido, "Equipamento recebido na unidade ${unidade.nome}", s.nome, os.assinadaEm)) +
             if (comFinanceiro) listOf(EventoStatus(StatusOs.AguardandoAutorizacao, "Na fila: aguardando o cliente aprovar o orçamento", s.nome, os.assinadaEm)) else emptyList(),
     )
     gravarOrdens(s, todas + nova)
@@ -198,7 +198,7 @@ fun Servidor.entregar(
         )
     }
     avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por $nome. Entrega registrada por ${s.nome}.")
-    auditar(s, "Entregou a aeronave: retirada por $nome" + if (terceiro) " em nome do proprietário ${proprietarioNome.trim()}" else " (proprietário)", numero)
+    auditar(s, "Entregou o equipamento: retirada por $nome" + if (terceiro) " em nome do proprietário ${proprietarioNome.trim()}" else " (proprietário)", numero)
 }
 
 internal fun Servidor.atualizar(s: Sessao, numero: Int, mudar: (OrdemServico) -> OrdemServico) {

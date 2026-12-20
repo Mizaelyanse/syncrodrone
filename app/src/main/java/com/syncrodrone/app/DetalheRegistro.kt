@@ -195,7 +195,7 @@ private fun CartaoAcoes(
                 val itens = buildList<Pair<String, () -> Unit>> {
                     if (os.status.aberta && os.status != StatusOs.Pronto) add("Mudar status (com detalhe)" to mudarStatus)
                     if (os.status.aberta) add("Transferir de unidade" to transferir)
-                    if (os.serie.isNotBlank()) add("Histórico desta aeronave ($historico OS)" to abrirHistorico)
+                    if (os.serie.isNotBlank()) add("Histórico deste equipamento ($historico OS)" to abrirHistorico)
                     if (os.status.aberta) add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
                     add("Baixar PDF" to pdf.baixar)
                     add("Compartilhar PDF" to pdf.compartilhar)
@@ -326,7 +326,7 @@ internal fun mudancas(a: OrdemServico, b: OrdemServico): List<String> {
         if (o.pecas.isEmpty()) "nenhuma" else o.pecas.joinToString(", ") { "${it.quantidade}× ${it.nome}" }
     val l = mutableListOf<String>()
     if (a.data != b.data) l += "Data: ${formatarData(a.data)} → ${formatarData(b.data)}"
-    if (a.aeronave != b.aeronave) l += "Aeronave: ${a.aeronave} → ${b.aeronave}"
+    if (a.aeronave != b.aeronave) l += "Equipamento: ${a.aeronave} → ${b.aeronave}"
     if (a.cliente != b.cliente) l += "Cliente: ${a.cliente} → ${b.cliente}"
     if (a.tipo != b.tipo) l += "Manutenção: ${a.tipo.rotulo} → ${b.tipo.rotulo}"
     if (a.problema != b.problema) l += "Problema: ${a.problema.ifBlank { "—" }} → ${b.problema.ifBlank { "—" }}"

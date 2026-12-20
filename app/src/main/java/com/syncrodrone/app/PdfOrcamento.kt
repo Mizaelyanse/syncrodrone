@@ -62,7 +62,7 @@ object PdfOrcamento {
             y += lay.height + 8f
         }
         linha("Cliente", os.cliente + " · " + os.telefone)
-        linha("Aeronave", "${os.aeronave} · Nº de série ${os.serie}")
+        linha("Equipamento", "${os.aeronave} · Frota / SN ${os.serie}")
         linha("Problema apresentado", (if (os.categoria.isNotBlank()) "${os.categoria}: " else "") + os.problema.ifBlank { os.tipo.rotulo })
 
         // Tabela de valores
