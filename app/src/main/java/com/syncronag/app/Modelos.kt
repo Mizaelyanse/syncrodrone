@@ -118,6 +118,9 @@ enum class StatusOs(val rotulo: String) {
     }
 }
 
+/** Pedido do técnico para voltar a OS de etapa (o ADM autoriza ou recusa). */
+data class PedidoVolta(val destino: StatusOs, val motivo: String, val porNome: String, val em: Long)
+
 /** Cada mudança de status fica registrada. */
 data class EventoStatus(val status: StatusOs, val obs: String, val porNome: String, val em: Long)
 
@@ -225,6 +228,8 @@ data class OrdemServico(
     val autorizada: Boolean = true,
     val orcamento: Orcamento? = null,
     val cobranca: Cobranca? = null,
+    /** Técnico pediu para voltar a etapa: espera o ADM autorizar (a OS fica onde está). */
+    val pedidoVolta: PedidoVolta? = null,
     /** Código do link de acompanhamento do cliente (plugin); vazio = ainda não gerado. */
     val acompanhamento: String = "",
 ) {

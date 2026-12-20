@@ -216,7 +216,7 @@ fun TelaInicio(
                 // Avisos importantes em faixas discretas
                 if (sessao.adm && pendentes > 0) {
                     Faixa(
-                        if (pendentes == 1) "1 edição de OS aguardando sua confirmação" else "$pendentes edições de OS aguardando sua confirmação",
+                        if (pendentes == 1) "1 OS aguardando sua confirmação" else "$pendentes OS aguardando sua confirmação",
                         Color(0xFFFFF0D9), Color(0xFF3D2600),
                     ) { abrir(Tela.Registros) }
                 }

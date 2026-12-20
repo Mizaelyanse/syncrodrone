@@ -140,6 +140,16 @@ fun TelaRegistros(
             acompanhar = if (servidor.pluginAtivo(sessao.empresa, PLUGIN_ACOMPANHAMENTO)) ({
                 servidor.linkAcompanhamento(sessao, os.numero).also { recarregar() }
             }) else null,
+            pedirVolta = { motivo ->
+                try { servidor.pedirVoltaEtapa(sessao, os.numero, motivo); recarregar(); aviso = "Pedido enviado ao administrador."; null }
+                catch (e: ErroServidor) { e.message }
+            },
+            respostaVolta = { sim ->
+                aviso = try {
+                    if (sim) servidor.autorizarVoltaEtapa(sessao, os.numero) else servidor.recusarVoltaEtapa(sessao, os.numero)
+                    recarregar(); if (sim) "OS voltou de etapa." else "Pedido recusado. A OS continua onde está."
+                } catch (e: ErroServidor) { e.message }
+            },
             rapido = { st, obs ->
                 try {
                     servidor.mudarStatus(sessao, os.numero, st, obs); recarregar(); aviso = "Status: ${st.rotulo}"; null
@@ -220,7 +230,7 @@ fun TelaRegistros(
         when (aba) {
             "andamento" -> {
                 // ---------- Pendentes para o ADM confirmar ----------
-                val pendentes = abertas.filter { it.pendente }
+                val pendentes = abertas.filter { it.pendente || it.pedidoVolta != null }
                 if (sessao.adm && pendentes.isNotEmpty()) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9)),
@@ -230,7 +240,8 @@ fun TelaRegistros(
                             Text("Aguardando sua confirmação (${pendentes.size})", fontWeight = FontWeight.SemiBold, color = Laranja)
                             pendentes.forEach {
                                 Text(
-                                    "OS nº %04d · %s — editada por %s".format(it.numero, it.cliente, it.propostaPorNome),
+                                    it.pedidoVolta?.let { p -> "OS nº %04d · %s — %s pede voltar para %s".format(it.numero, it.cliente, p.porNome, p.destino.rotulo) }
+                                        ?: "OS nº %04d · %s — editada por %s".format(it.numero, it.cliente, it.propostaPorNome),
                                     modifier = Modifier.fillMaxWidth().clickable { aberta = it.numero }.padding(vertical = 6.dp),
                                     color = Color(0xFF3D2600),
                                 )

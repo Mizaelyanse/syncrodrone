@@ -106,6 +106,10 @@ internal fun DetalheRegistro(
     rapido: (StatusOs, String) -> String? = { _, _ -> null },
     /** Plugin Acompanhamento: devolve o link (ou lança erro); null = plugin desligado. */
     acompanhar: (() -> String)? = null,
+    /** Técnico pede para voltar etapa (null = ok; senão, o erro). */
+    pedirVolta: (String) -> String? = { null },
+    /** ADM autoriza (true) ou recusa (false) o pedido. */
+    respostaVolta: (Boolean) -> Unit = {},
 ) {
     ProtegerTela()
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
@@ -142,7 +146,7 @@ internal fun DetalheRegistro(
                 }
             }
         }
-        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar, rapido, acompanhar)
+        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar, rapido, acompanhar, pedirVolta, respostaVolta)
         DetalheOs(os, cabecalho = false, verCpfCompleto = if (sessao.adm) ({ registrar("Viu o CPF completo da retirada") }) else null)
         financeiro()
         if (os.editadaPorNome.isNotBlank()) {
@@ -174,6 +178,8 @@ private fun CartaoAcoes(
     registrar: (String) -> Unit,
     rapido: (StatusOs, String) -> String?,
     acompanhar: (() -> String)?,
+    pedirVolta: (String) -> String?,
+    respostaVolta: (Boolean) -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val pdf = rememberAcoesPdf(os, sessao, registrar)
@@ -230,6 +236,26 @@ private fun CartaoAcoes(
         return
     }
 
+    os.pedidoVolta?.let { p ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF0D9), contentColor = Color(0xFF3D2600)),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Pedido para voltar para \"${p.destino.rotulo}\"", fontWeight = FontWeight.Bold)
+                Text("${p.porNome} · ${dataHora(p.em)}", style = MaterialTheme.typography.bodySmall)
+                Text("Justificativa: ${p.motivo}", modifier = Modifier.padding(top = 4.dp))
+                if (sessao.adm) {
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { respostaVolta(true) }) { Text("Autorizar") }
+                        OutlinedButton(onClick = { respostaVolta(false) }) { Text("Recusar") }
+                    }
+                } else {
+                    Text("Aguardando o administrador autorizar. A OS continua nesta etapa.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+        }
+    }
     // ---------- Linha de etapas (igual à que o cliente vê) + UM botão de avançar ----------
     val etapa = when (grupo) { GrupoAndamento.Aguardando -> 0; GrupoAndamento.Trabalhando -> 1; GrupoAndamento.Saida -> 2; null -> 0 }
     LinhaEtapas(etapa)
@@ -255,8 +281,8 @@ private fun CartaoAcoes(
     }
     // Ações menores: pausar (técnico) e voltar etapa (só ADM)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        if (sessao.adm && (grupo == GrupoAndamento.Trabalhando || os.status == StatusOs.Pronto)) {
-            TextButton(onClick = { voltando = true }) { Text("‹ Voltar etapa") }
+        if ((grupo == GrupoAndamento.Trabalhando || os.status == StatusOs.Pronto) && os.pedidoVolta == null) {
+            TextButton(onClick = { voltando = true }) { Text(if (sessao.adm) "‹ Voltar etapa" else "‹ Pedir para voltar etapa") }
         } else Spacer(Modifier.width(1.dp))
         if (grupo == GrupoAndamento.Trabalhando) {
             TextButton(onClick = { escolhendo = GrupoAndamento.Aguardando }) { Text("Pausar (aguardando)") }
@@ -300,7 +326,7 @@ private fun CartaoAcoes(
     }
     // Voltar etapa: só o administrador, com motivo
     if (voltando) {
-        val destino = if (os.status == StatusOs.Pronto) StatusOs.EmManutencao else StatusOs.Recebido
+        val destino = destinoVolta(os.status)
         var motivo by remember { mutableStateOf("") }
         var erro by remember { mutableStateOf<String?>(null) }
         AlertDialog(
@@ -308,16 +334,23 @@ private fun CartaoAcoes(
             title = { Text("Voltar etapa") },
             text = {
                 Column {
-                    Text("A OS volta para \"${destino.rotulo}\". Fica registrado no andamento e na auditoria.")
-                    OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo (obrigatório)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    Text(
+                        if (sessao.adm) "A OS volta para \"${destino.rotulo}\". Fica registrado no andamento e na auditoria."
+                        else "O pedido vai para o administrador. A OS só volta para \"${destino.rotulo}\" quando ele autorizar.",
+                    )
+                    OutlinedTextField(motivo, { motivo = it }, label = { Text("Justificativa (obrigatória)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                     erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    erro = if (motivo.isBlank()) "Informe o motivo." else rapido(destino, "Voltou etapa: ${motivo.trim()}")
+                    erro = when {
+                        motivo.isBlank() -> "Informe o motivo."
+                        sessao.adm -> rapido(destino, "Voltou etapa: ${motivo.trim()}")
+                        else -> pedirVolta(motivo)
+                    }
                     if (erro == null) voltando = false
-                }) { Text("Voltar etapa", color = MaterialTheme.colorScheme.error) }
+                }) { Text(if (sessao.adm) "Voltar etapa" else "Enviar pedido", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { voltando = false }) { Text("Cancelar") } },
         )

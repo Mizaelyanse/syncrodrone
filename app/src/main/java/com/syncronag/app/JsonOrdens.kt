@@ -32,6 +32,7 @@ internal fun jsonDe(os: OrdemServico): JSONObject {
         .put("orcamento", os.orcamento?.let { orcamentoJson(it) } ?: JSONObject.NULL)
         .put("cobranca", os.cobranca?.let { cobrancaJson(it) } ?: JSONObject.NULL)
         .put("acompanhamento", os.acompanhamento)
+        .put("pedidoVolta", os.pedidoVolta?.let { JSONObject().put("destino", it.destino.name).put("motivo", it.motivo).put("por", it.porNome).put("em", it.em) } ?: JSONObject.NULL)
         .put("telefone", os.telefone)
         .put("status", os.status.name)
         .put("historico", JSONArray().apply {
@@ -136,6 +137,9 @@ internal fun osDe(o: JSONObject): OrdemServico {
         orcamento = o.optJSONObject("orcamento")?.let { orcamentoDe(it) },
         cobranca = o.optJSONObject("cobranca")?.let { cobrancaDe(it) },
         acompanhamento = o.optString("acompanhamento"),
+        pedidoVolta = o.optJSONObject("pedidoVolta")?.let {
+            PedidoVolta(StatusOs.valueOf(it.getString("destino")), it.optString("motivo"), it.optString("por"), it.optLong("em"))
+        },
         telefone = o.optString("telefone"),
         status = runCatching { StatusOs.valueOf(o.optString("status")) }.getOrDefault(StatusOs.Recebido),
         historico = o.optJSONArray("historico")?.let { h ->

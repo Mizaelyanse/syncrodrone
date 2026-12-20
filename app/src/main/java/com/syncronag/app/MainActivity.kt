@@ -192,7 +192,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
             when (tela) {
                 Tela.Inicio -> TelaInicio(
                     s,
-                    pendentes = if (s.adm && versaoDados >= 0) servidor.ordens(s).count { it.pendente } else 0,
+                    pendentes = if (s.adm && versaoDados >= 0) servidor.ordens(s).count { it.pendente || it.pedidoVolta != null } else 0,
                     abertas = servidor.ordens(s).filter { it.status.aberta && versaoDados >= 0 },
                     faixaConexao = faixaConexao,
                     avisosNovos = avisosNovos,

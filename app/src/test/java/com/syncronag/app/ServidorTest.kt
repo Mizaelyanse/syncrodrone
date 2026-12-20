@@ -415,4 +415,25 @@ class EtapasTest {
         c.servidor.mudarStatus(c.adm, n, StatusOs.EmManutencao, "Voltou etapa: faltou teste")
         assertEquals(StatusOs.EmManutencao, c.servidor.ordens(c.adm).first { it.numero == n }.status)
     }
+
+    @Test fun `tecnico pede para voltar etapa e a OS so volta quando o ADM autoriza`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "Em manutenção")
+        c.servidor.finalizar(c.tec, n, c.finalizacao())
+        assertThrows(ErroServidor::class.java) { c.servidor.pedirVoltaEtapa(c.tec, n, "") }
+        c.servidor.pedirVoltaEtapa(c.tec, n, "Esqueci de trocar o filtro")
+        val os = { c.servidor.ordens(c.adm).first { it.numero == n } }
+        assertEquals(StatusOs.Pronto, os().status) // continua onde está
+        assertEquals(StatusOs.EmManutencao, os().pedidoVolta!!.destino)
+        assertTrue(c.servidor.avisos("oficinaa").any { it.titulo.startsWith("Pedido para voltar etapa") })
+        assertThrows(ErroServidor::class.java) { c.servidor.autorizarVoltaEtapa(c.tec, n) }
+        c.servidor.recusarVoltaEtapa(c.adm, n)
+        assertEquals(StatusOs.Pronto, os().status)
+        assertEquals(null, os().pedidoVolta)
+        c.servidor.pedirVoltaEtapa(c.tec, n, "Esqueci de trocar o filtro")
+        c.servidor.autorizarVoltaEtapa(c.adm, n)
+        assertEquals(StatusOs.EmManutencao, os().status)
+        assertTrue(os().historico.last().obs.contains("autorizado por Ana Admin"))
+    }
 }

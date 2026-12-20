@@ -232,3 +232,46 @@ fun Servidor.pecasUsadas(s: Sessao): List<String> =
         .groupBy { normalizar(it.nome) }
         .entries.sortedByDescending { it.value.size }
         .map { e -> e.value.groupingBy { it.nome.trim() }.eachCount().maxBy { it.value }.key }
+
+// ---------- Voltar etapa: o técnico pede, o ADM autoriza ----------
+
+/** Para onde a OS volta: de Pronto para Em manutenção; de "em trabalho" para Recebido. */
+fun destinoVolta(atual: StatusOs) = if (atual == StatusOs.Pronto) StatusOs.EmManutencao else StatusOs.Recebido
+
+/** Técnico pede para voltar a etapa (com justificativa). A OS fica onde está até o ADM decidir. */
+fun Servidor.pedirVoltaEtapa(s: Sessao, numero: Int, motivo: String) {
+    if (motivo.isBlank()) throw ErroServidor("Justifique por que a OS precisa voltar de etapa.")
+    var destino = StatusOs.Recebido
+    atualizar(s, numero) {
+        if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
+        if (it.pedidoVolta != null) throw ErroServidor("Já existe um pedido aguardando o administrador.")
+        destino = destinoVolta(it.status)
+        it.copy(pedidoVolta = PedidoVolta(destino, motivo.trim(), s.nome, agora()))
+    }
+    novoAviso(s.empresa, numero, "Pedido para voltar etapa · OS nº %04d".format(numero),
+        "${s.nome} pediu para voltar para \"${destino.rotulo}\": ${motivo.trim()}")
+    auditar(s, "Pediu para voltar a OS para ${destino.rotulo}: ${motivo.trim()}", numero)
+}
+
+/** ADM autoriza: a OS volta de etapa, com a justificativa no andamento. */
+fun Servidor.autorizarVoltaEtapa(s: Sessao, numero: Int) {
+    exigeAdm(s)
+    val os = ordens(s).firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+    val p = os.pedidoVolta ?: throw ErroServidor("Não há pedido para esta OS.")
+    atualizar(s, numero) {
+        it.copy(
+            status = p.destino, pedidoVolta = null,
+            historico = it.historico + EventoStatus(p.destino, "Voltou etapa (pedido de ${p.porNome}, autorizado por ${s.nome}): ${p.motivo}", s.nome, agora()),
+        )
+    }
+    auditar(s, "Autorizou a OS voltar para ${p.destino.rotulo} (pedido de ${p.porNome})", numero)
+}
+
+/** ADM recusa: a OS continua onde está. */
+fun Servidor.recusarVoltaEtapa(s: Sessao, numero: Int) {
+    exigeAdm(s)
+    val os = ordens(s).firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+    val p = os.pedidoVolta ?: throw ErroServidor("Não há pedido para esta OS.")
+    atualizar(s, numero) { it.copy(pedidoVolta = null) }
+    auditar(s, "Recusou o pedido de ${p.porNome} para voltar a OS para ${p.destino.rotulo}", numero)
+}
