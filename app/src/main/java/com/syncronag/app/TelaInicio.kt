@@ -150,11 +150,11 @@ fun TituloComLinhas(texto: String) {
     }
 }
 
-private class Atalho(val tela: Tela, val titulo: String, val icone: ImageVector, val detalhe: String = "")
+internal class Atalho(val tela: Tela, val titulo: String, val icone: ImageVector, val detalhe: String = "")
 
 /** Caixinha do menu: ícone azul e nome, borda fina, como no modelo. */
 @Composable
-private fun CaixaMenu(a: Atalho, modifier: Modifier, abrir: () -> Unit) {
+internal fun CaixaMenu(a: Atalho, modifier: Modifier, abrir: () -> Unit) {
     Surface(
         onClick = abrir,
         shape = RoundedCornerShape(14.dp),
@@ -199,13 +199,13 @@ fun TelaInicio(
         add(Atalho(Tela.OrdemServico, "Registrar OS", Icons.Filled.Add))
         add(Atalho(Tela.Andamento, "OS em andamento", Icons.Filled.Build, if (abertas.isEmpty()) "" else "${abertas.size} na oficina · $prontas prontas"))
         // Gráficos à esquerda e Registros à direita: "Registros" não fica embaixo de "Registrar OS"
-        if (sessao.adm) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
+        if (sessao.pode(Permissao.GRAFICOS)) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
         if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart)) // técnico: Estoque | Registros
         add(Atalho(Tela.Registros, "Registros", Icons.AutoMirrored.Filled.List))
-        if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
+        if (sessao.pode(Permissao.FINANCEIRO) && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
         if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
         if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) "$avisosNovos novo(s)" else ""))
-        if (sessao.adm) add(Atalho(Tela.Plugins, "Plugins", Icons.Filled.Star))
+        if (sessao.pode(Permissao.PLUGINS)) add(Atalho(Tela.Plugins, "Plugins", Icons.Filled.Star))
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -243,7 +243,7 @@ fun TelaInicio(
                 }
                 if (maisOpcoes) {
                     OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
-                    if (sessao.adm) OpcaoLista("Auditoria") { abrir(Tela.Auditoria) }
+                    if (sessao.pode(Permissao.AUDITORIA)) OpcaoLista("Auditoria") { abrir(Tela.Auditoria) }
                 }
                 Spacer(Modifier.height(72.dp)) // espaço para o cadeado não cobrir nada
             }

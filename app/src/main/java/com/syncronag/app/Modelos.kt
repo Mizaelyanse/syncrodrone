@@ -11,7 +11,35 @@ import java.text.Normalizer
 
 enum class Papel(val rotulo: String) { ADM("Administrador"), TECNICO("Técnico"), SUPORTE("Suporte SYNCRONAG") }
 
-data class Empresa(val codigo: String, val nome: String, val ativa: Boolean)
+/** Cliente da SYNCRONAG. CNPJ e dados do responsável: só o suporte altera. */
+data class Empresa(
+    val codigo: String,
+    val nome: String,
+    val ativa: Boolean,
+    val cnpj: String = "",
+    val responsavel: String = "",
+    val cargo: String = "",
+    val telefone: String = "",
+    val email: String = "",
+    val observacoes: String = "",
+    val excluida: Boolean = false,
+)
+
+/** O que o suporte libera para cada ADM (caixinhas). Técnico não tem permissões extras. */
+enum class Permissao(val chave: String, val rotulo: String) {
+    TECNICOS("tecnicos", "Técnicos e unidades"),
+    ESTOQUE("estoque", "Estoque (cadastrar peças, preços)"),
+    FINANCEIRO("financeiro", "Financeiro (orçamentos, cobrança, valor da hora)"),
+    GRAFICOS("graficos", "Gráficos"),
+    AUDITORIA("auditoria", "Auditoria"),
+    REGRAS("regras", "Regras da oficina"),
+    PLANILHAS("planilhas", "Exportar planilhas"),
+    PLUGINS("plugins", "Pedir plugins"),
+    ;
+    companion object {
+        val todas get() = entries.map { it.chave }.toSet()
+    }
+}
 
 /** Oficina da empresa (cidade, "Oficina 1"... o nome que o ADM quiser). */
 data class Unidade(val id: String, val nome: String)
@@ -31,6 +59,7 @@ data class Usuario(
     val esperaAte: Long = 0,
     val travado: Boolean = false, // errou demais: só o ADM (ou o suporte, se for ADM) destrava
     val excluido: Boolean = false, // conta excluída a pedido (LGPD): sem login; o nome fica só nas OS assinadas
+    val permissoes: Set<String> = emptySet(), // só ADM: o que o suporte liberou (Permissao.chave)
 )
 
 /** Pedido de exclusão de conta (LGPD), atendido pelo suporte SYNCRONAG. */
@@ -56,8 +85,11 @@ data class Sessao(
     val nome: String,
     val papel: Papel,
     val unidadeId: String = "",
+    val permissoes: Set<String> = emptySet(),
 ) {
     val adm get() = papel == Papel.ADM
+    /** ADM com a permissão liberada pelo suporte. */
+    fun pode(p: Permissao) = adm && p.chave in permissoes
     val suporte get() = papel == Papel.SUPORTE
 }
 

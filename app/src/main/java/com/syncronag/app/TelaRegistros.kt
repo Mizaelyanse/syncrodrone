@@ -272,7 +272,7 @@ fun TelaRegistros(
                     .filter { casa(it) }
                     .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
 
-                if (sessao.adm && lista.isNotEmpty()) {
+                if (sessao.pode(Permissao.PLANILHAS) && lista.isNotEmpty()) {
                     BotaoExportar(
                         if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
                         "SYNCRONAG-ordens.csv",

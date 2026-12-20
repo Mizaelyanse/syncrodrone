@@ -28,12 +28,21 @@ fun Servidor.atualizarDaNuvem(s: Sessao): Boolean = nuvem?.baixar(s.empresa) ?: 
 /** Quantas alterações ainda não subiram (sem internet). */
 fun Servidor.pendentesDeEnvio(): Int = nuvem?.pendentes() ?: 0
 
-/** Suporte: cria a empresa cliente, o login do ADM dela e a primeira unidade. */
-fun Servidor.criarEmpresa(s: Sessao, nomeEmpresa: String, unidade: String, nomeAdm: String, loginAdm: String, senhaAdm: String) {
+/** Suporte: cria a empresa cliente (com CNPJ e responsável), o login do ADM com as permissões e a primeira unidade. */
+fun Servidor.criarEmpresa(
+    s: Sessao, nomeEmpresa: String, unidade: String, nomeAdm: String, loginAdm: String, senhaAdm: String,
+    cnpj: String = "", responsavel: String = "", cargo: String = "", telefone: String = "", email: String = "",
+    permissoes: Set<String> = Permissao.todas,
+) {
     if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG cria empresas.")
+    val n = cnpj.filter { it.isDigit() }
+    if (n.isNotEmpty() && !cnpjValido(n)) throw ErroServidor("CNPJ inválido.")
     val r = remoto ?: throw ErroServidor("Disponível só com o servidor.")
     r.funcao("criar_empresa", JSONObject().put("empresa_nome", nomeEmpresa).put("unidade_nome", unidade)
-        .put("nome", nomeAdm).put("login", loginAdm).put("senha", senhaAdm))
+        .put("nome", nomeAdm).put("login", loginAdm).put("senha", senhaAdm)
+        .put("cnpj", if (n.isEmpty()) "" else formatarCnpj(n)).put("responsavel", responsavel).put("cargo", cargo)
+        .put("telefone", telefone).put("email", email)
+        .put("permissoes", JSONObject().apply { Permissao.todas.forEach { put(it, it in permissoes) } }))
     atualizarDaNuvem(s)
 }
 

@@ -71,7 +71,12 @@ async function auditar(empresa: string, por: { nome: string; papel: string }, ac
   await admin.from("auditoria").insert({ empresa, por_nome: por.nome, papel: por.papel, acao });
 }
 
-async function criarLogin(empresa: string, login: string, nome: string, senha: string, papel: string, unidade: string | null) {
+const PERMISSOES = ["tecnicos", "estoque", "financeiro", "graficos", "auditoria", "regras", "planilhas", "plugins"];
+/** Só as permissões conhecidas, como true/false. */
+const limparPermissoes = (p: any) => Object.fromEntries(PERMISSOES.map((k) => [k, !!(p && p[k])]));
+const pode = (eu: any, permissao: string) => eu.papel === "SUPORTE" || (eu.papel === "ADM" && !!eu.permissoes?.[permissao]);
+
+async function criarLogin(empresa: string, login: string, nome: string, senha: string, papel: string, unidade: string | null, permissoes: any = {}) {
   const { data: existe } = await admin.from("perfis").select("id").eq("empresa", empresa).eq("login", login).maybeSingle();
   if (existe) return "Esse usuário já existe na empresa.";
   const { data: mesmoNome } = await admin.from("perfis").select("id").eq("empresa", empresa).ilike("nome", nome.trim()).maybeSingle();
@@ -83,6 +88,7 @@ async function criarLogin(empresa: string, login: string, nome: string, senha: s
   if (error || !data.user) return "Não foi possível criar o login: " + (error?.message ?? "erro desconhecido");
   const { error: e2 } = await admin.from("perfis").insert({
     id: data.user.id, empresa, login, nome: nome.trim(), papel, unidade,
+    permissoes: papel === "ADM" ? limparPermissoes(permissoes) : {},
   });
   if (e2) {
     await admin.auth.admin.deleteUser(data.user.id); // não deixa login sem perfil
@@ -104,7 +110,7 @@ Deno.serve(async (req) => {
       if (!perfil || perfil.excluido) return erro("Usuário ou senha incorretos.");
       const r = await conferirSenha(perfil, p.senha);
       if (r.erro) return erro(r.erro);
-      if (!emp.ativa) return erro("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.");
+      if (!emp.ativa || emp.excluida) return erro("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.");
       if (!perfil.ativo) return erro("Usuário bloqueado. Fale com o administrador da empresa.");
       const papel = perfil.papel === "ADM" ? "Administrador" : perfil.papel === "SUPORTE" ? "Suporte SYNCRONAG" : "Técnico";
       await admin.from("auditoria").insert({ empresa: emp.codigo, por_id: perfil.id, por_nome: perfil.nome, papel, acao: "Entrou no app" });
@@ -144,8 +150,8 @@ Deno.serve(async (req) => {
       case "alterar_login": {
         const { data: alvo } = await admin.from("perfis").select("*").eq("id", p.usuario ?? "").maybeSingle();
         if (!alvo) return erro("Usuário não encontrado.");
-        const pode = eu.papel === "SUPORTE" || (eu.papel === "ADM" && alvo.empresa === eu.empresa && alvo.papel === "TECNICO");
-        if (!pode) return erro("Sem permissão.", 403);
+        const autorizado = eu.papel === "SUPORTE" || (pode(eu, "tecnicos") && alvo.empresa === eu.empresa && alvo.papel === "TECNICO");
+        if (!autorizado) return erro("Sem permissão.", 403);
         const login = normalizar(p.login);
         if (login.length < 3) return erro("O usuário precisa ter pelo menos 3 letras (sem espaço).");
         const { data: ja } = await admin.from("perfis").select("id").eq("empresa", alvo.empresa).eq("login", login).maybeSingle();
@@ -168,11 +174,15 @@ Deno.serve(async (req) => {
         if (v) return erro(v);
         const { data: ja } = await admin.from("empresas").select("codigo").eq("codigo", codigo).maybeSingle();
         if (ja) return erro("Já existe uma empresa com esse nome.");
-        const { error: e1 } = await admin.from("empresas").insert({ codigo, nome: nomeEmpresa });
+        const t = (v: any) => (v ?? "").toString().trim();
+        const { error: e1 } = await admin.from("empresas").insert({
+          codigo, nome: nomeEmpresa, cnpj: t(p.cnpj), responsavel: t(p.responsavel), cargo: t(p.cargo),
+          telefone: t(p.telefone), email: t(p.email), observacoes: t(p.observacoes),
+        });
         if (e1) return erro("Não foi possível criar a empresa: " + e1.message);
         const unidadeNome = (p.unidade_nome ?? "").trim() || "Matriz";
         await admin.from("unidades").insert({ empresa: codigo, nome: unidadeNome });
-        const falha = await criarLogin(codigo, login, p.nome, p.senha, "ADM", null);
+        const falha = await criarLogin(codigo, login, p.nome, p.senha, "ADM", null, p.permissoes ?? Object.fromEntries(PERMISSOES.map((k) => [k, true])));
         if (falha) return erro(falha);
         await auditar(codigo, autor, `Criou a empresa ${nomeEmpresa} e o administrador ${p.nome.trim()}`);
         await auditar("syncronag", autor, `Criou a empresa ${nomeEmpresa} (${codigo})`);
@@ -183,7 +193,7 @@ Deno.serve(async (req) => {
       case "criar_usuario": {
         const empresa = eu.papel === "SUPORTE" ? normalizar(p.empresa) : eu.empresa;
         const papel = eu.papel === "SUPORTE" && p.papel === "ADM" ? "ADM" : "TECNICO";
-        if (eu.papel === "TECNICO") return erro("Só o administrador cadastra técnicos.", 403);
+        if (!pode(eu, "tecnicos")) return erro("Sem permissão para cadastrar técnicos. Fale com o suporte SYNCRONAG.", 403);
         const login = normalizar(p.login);
         const v = validaPessoa(p.nome, login, p.senha);
         if (v) return erro(v);
@@ -193,7 +203,7 @@ Deno.serve(async (req) => {
           if (!u) return erro("Escolha a unidade do técnico.");
           unidade = u.id;
         }
-        const falha = await criarLogin(empresa, login, p.nome, p.senha, papel, unidade);
+        const falha = await criarLogin(empresa, login, p.nome, p.senha, papel, unidade, p.permissoes);
         if (falha) return erro(falha);
         await auditar(empresa, autor, `Cadastrou ${papel === "ADM" ? "o administrador" : "o técnico"} ${p.nome.trim()}`);
         return resposta({ ok: true });
@@ -204,8 +214,8 @@ Deno.serve(async (req) => {
         if ((p.senha ?? "").length < 6) return erro("A senha precisa ter pelo menos 6 caracteres.");
         const { data: alvo } = await admin.from("perfis").select("*").eq("id", p.usuario ?? "").maybeSingle();
         if (!alvo) return erro("Usuário não encontrado.");
-        const pode = eu.papel === "SUPORTE" || (eu.papel === "ADM" && alvo.empresa === eu.empresa && alvo.papel === "TECNICO");
-        if (!pode) return erro("Sem permissão para trocar essa senha.", 403);
+        const autorizado = eu.papel === "SUPORTE" || (pode(eu, "tecnicos") && alvo.empresa === eu.empresa && alvo.papel === "TECNICO");
+        if (!autorizado) return erro("Sem permissão para trocar essa senha.", 403);
         const { error } = await admin.auth.admin.updateUserById(alvo.id, { password: p.senha });
         if (error) return erro("Não foi possível trocar a senha: " + error.message);
         await admin.from("perfis").update({ falhas: 0, espera_ate: 0, travado: false }).eq("id", alvo.id);

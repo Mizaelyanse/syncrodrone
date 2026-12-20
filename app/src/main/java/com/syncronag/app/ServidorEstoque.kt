@@ -33,7 +33,7 @@ fun Servidor.movimentos(empresa: String): List<Movimento> {
 /** Peça nova no estoque da unidade, já com a primeira entrada. */
 fun Servidor.criarItemEstoque(s: Sessao, unidadeId: String, nome: String, quantidade: Int, minimo: Int, custo: Double, preco: Double) {
     exigeEstoque(s)
-    exigeAdm(s)
+    exigePermissao(s, Permissao.ESTOQUE)
     if (custo < 0 || preco <= 0) throw ErroServidor("Informe o custo e o preço de venda da peça.")
     val n = nome.trim()
     if (n.length < 2) throw ErroServidor("Digite o nome da peça.")
@@ -61,7 +61,7 @@ fun Servidor.entradaEstoque(s: Sessao, itemId: String, quantidade: Int, obs: Str
 /** ADM corrige o saldo (contagem física), com motivo. */
 fun Servidor.ajustarEstoque(s: Sessao, itemId: String, novoSaldo: Int, motivo: String) {
     exigeEstoque(s)
-    exigeAdm(s)
+    exigePermissao(s, Permissao.ESTOQUE)
     if (novoSaldo < 0) throw ErroServidor("Saldo inválido.")
     if (motivo.isBlank()) throw ErroServidor("Informe o motivo do ajuste.")
     val item = estoque(s.empresa).firstOrNull { it.id == itemId } ?: throw ErroServidor("Peça não encontrada.")
@@ -71,7 +71,7 @@ fun Servidor.ajustarEstoque(s: Sessao, itemId: String, novoSaldo: Int, motivo: S
 
 fun Servidor.definirPrecos(s: Sessao, itemId: String, custo: Double, preco: Double) {
     exigeEstoque(s)
-    exigeAdm(s)
+    exigePermissao(s, Permissao.ESTOQUE)
     if (custo < 0 || preco <= 0) throw ErroServidor("Informe o custo e o preço de venda.")
     gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(custo = custo, preco = preco) else it })
     auditar(s, "Alterou os preços de ${estoque(s.empresa).firstOrNull { it.id == itemId }?.nome} (custo ${reais(custo)}, venda ${reais(preco)})")
@@ -79,7 +79,7 @@ fun Servidor.definirPrecos(s: Sessao, itemId: String, custo: Double, preco: Doub
 
 fun Servidor.definirMinimo(s: Sessao, itemId: String, minimo: Int) {
     exigeEstoque(s)
-    exigeAdm(s)
+    exigePermissao(s, Permissao.ESTOQUE)
     if (minimo < 0) throw ErroServidor("Estoque mínimo inválido.")
     gravarEstoque(s.empresa, estoque(s.empresa).map { if (it.id == itemId) it.copy(minimo = minimo) else it })
     auditar(s, "Alterou o estoque mínimo de ${estoque(s.empresa).firstOrNull { it.id == itemId }?.nome} para $minimo")

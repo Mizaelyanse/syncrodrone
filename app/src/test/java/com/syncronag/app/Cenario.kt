@@ -22,7 +22,8 @@ class Cenario {
             gravarUnidades("oficinab", listOf(Unidade("m1", "Matriz")))
             fun pessoa(emp: String, login: String, nome: String, papel: Papel, senha: String, unidade: String = ""): Usuario {
                 val (sal, hash) = gerarHash(senha)
-                return Usuario("$emp-$login", emp, login, nome, papel, true, sal, hash, unidade)
+                return Usuario("$emp-$login", emp, login, nome, papel, true, sal, hash, unidade,
+                    permissoes = if (papel == Papel.ADM) Permissao.todas else emptySet())
             }
             salvarUsuarios(
                 "oficinaa",

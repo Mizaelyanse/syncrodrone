@@ -55,7 +55,7 @@ private val dhFin = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR"))
 /** Valores da OS: só o ADM vê. Antes da aprovação: orçamento; depois de finalizar: cobrança. */
 @Composable
 fun CartaoFinanceiroOs(servidor: Servidor, sessao: Sessao, os: OrdemServico, mudou: (String) -> Unit) {
-    if (!sessao.adm || !servidor.financeiroAtivo(sessao.empresa)) return
+    if (!sessao.pode(Permissao.FINANCEIRO) || !servidor.financeiroAtivo(sessao.empresa)) return
     val orc = os.orcamento
     val cob = os.cobranca
     Card(
@@ -295,7 +295,7 @@ fun TelaFinanceiro(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrir
                 FilterChip(selected = meses == m, onClick = { meses = m }, label = { Text(r) })
             }
         }
-        BotaoExportar(
+        if (sessao.pode(Permissao.PLANILHAS)) BotaoExportar(
             "Exportar planilha financeira (${cobradas.size} OS)", "SYNCRONAG-financeiro.csv",
             Modifier.fillMaxWidth().padding(top = 8.dp),
             registrar = { servidor.registrarAcesso(sessao, it) },

@@ -11,7 +11,7 @@ fun Servidor.valorHora(empresa: String, unidadeId: String): Double =
     JSONObject((dados.texto(K_VALOR_HORA + empresa) ?: "{}")).optDouble(unidadeId, 0.0)
 
 fun Servidor.definirValorHora(s: Sessao, unidadeId: String, valor: Double) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     exigeEstoque(s)
     if (valor <= 0) throw ErroServidor("Informe o valor da hora.")
     val o = JSONObject((dados.texto(K_VALOR_HORA + s.empresa) ?: "{}")).put(unidadeId, valor)
@@ -29,7 +29,7 @@ fun Servidor.precificar(empresa: String, unidadeId: String, pecas: List<Peca>): 
 }
 
 fun Servidor.definirOrcamento(s: Sessao, numero: Int, minutos: Int, desconto: Double) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     if (minutos <= 0) throw ErroServidor("Informe as horas estimadas de mão de obra.")
     if (desconto < 0) throw ErroServidor("Desconto inválido.")
     atualizar(s, numero) {
@@ -40,7 +40,7 @@ fun Servidor.definirOrcamento(s: Sessao, numero: Int, minutos: Int, desconto: Do
 }
 
 fun Servidor.marcarOrcamentoEnviado(s: Sessao, numero: Int) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     atualizar(s, numero) {
         it.copy(
             orcamento = (it.orcamento ?: Orcamento()).copy(enviadoEm = agora()),
@@ -52,7 +52,7 @@ fun Servidor.marcarOrcamentoEnviado(s: Sessao, numero: Int) {
 
 /** Cliente aprovou: valores congelados e a OS fica autorizada para manutenção. */
 fun Servidor.aprovarOrcamento(s: Sessao, numero: Int, nome: String, via: String) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     if (nome.isBlank()) throw ErroServidor("Informe quem aprovou.")
     if (via.isBlank()) throw ErroServidor("Informe por onde o cliente aprovou.")
     atualizar(s, numero) {
@@ -76,7 +76,7 @@ fun Servidor.aprovarOrcamento(s: Sessao, numero: Int, nome: String, via: String)
 }
 
 fun Servidor.recusarOrcamento(s: Sessao, numero: Int, motivo: String) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     if (motivo.isBlank()) throw ErroServidor("Informe o motivo da recusa.")
     atualizar(s, numero) {
         it.copy(
@@ -89,7 +89,7 @@ fun Servidor.recusarOrcamento(s: Sessao, numero: Int, motivo: String) {
 
 /** ADM lança um pagamento (pode ser parcial). */
 fun Servidor.registrarPagamento(s: Sessao, numero: Int, valor: Double, forma: FormaPagamento, obs: String) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.FINANCEIRO)
     if (valor <= 0) throw ErroServidor("Informe o valor recebido.")
     atualizar(s, numero) {
         val c = it.cobranca ?: throw ErroServidor("A cobrança aparece quando o serviço é finalizado.")

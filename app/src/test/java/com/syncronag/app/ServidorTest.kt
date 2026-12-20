@@ -190,18 +190,46 @@ class ServidorTest {
         assertNull(c.servidor.sessaoAtual())
     }
 
-    @Test fun `ADM troca o nome da empresa e o proprio nome, tecnico nao`() {
+    @Test fun `so o suporte altera os dados da empresa e o login aceita o nome novo`() {
         val c = Cenario()
-        val s = c.servidor.renomearEmpresa(c.adm, "Agro Drones Centro")
-        assertEquals("Agro Drones Centro", s.empresaNome)
+        val sup = c.servidor.entrar("SYNCRONAG", "suporte", "sup123")
+        val e = c.servidor.empresa("oficinaa")!!
+        assertThrows(ErroServidor::class.java) { c.servidor.salvarCliente(c.adm, e.copy(nome = "Fraude")) }
+        assertThrows(ErroServidor::class.java) { c.servidor.salvarCliente(sup, e.copy(cnpj = "11.111.111/1111-11")) }
+        c.servidor.salvarCliente(sup, e.copy(nome = "Agro Drones Centro", cnpj = "70653829000179", responsavel = "Ana Admin"))
+        assertEquals("70.653.829/0001-79", c.servidor.empresa("oficinaa")!!.cnpj)
         assertEquals("Agro Drones Centro", c.servidor.entrar("agro drones centro", "admin", "admin123").empresaNome)
-        c.servidor.entrar("Oficina A", "admin", "admin123") // o código antigo continua valendo
-        assertThrows(ErroServidor::class.java) { c.servidor.renomearEmpresa(c.adm, "Oficina B") }
-        assertThrows(ErroServidor::class.java) { c.servidor.renomearEmpresa(c.tec, "Qualquer Nome") }
-        assertEquals("Ana Souza", c.servidor.mudarMeuNome(c.adm, "Ana Souza").nome)
-        assertEquals("Ana Souza", c.adm.nome)
-        assertThrows(ErroServidor::class.java) { c.servidor.mudarMeuNome(c.adm, "Ana") }
-        assertThrows(ErroServidor::class.java) { c.servidor.mudarMeuNome(c.tec, "Tiago Novo") }
+        assertTrue(c.servidor.auditoriaDe(sup, "oficinaa").any { it.acao.startsWith("Suporte atualizou") })
+    }
+
+    @Test fun `ADM so faz o que o suporte liberou e empresa bloqueada nao entra`() {
+        val c = Cenario()
+        val sup = c.servidor.entrar("SYNCRONAG", "suporte", "sup123")
+        val adm = c.servidor.usuarios("oficinaa").first { it.login == "admin" }
+        c.servidor.definirPermissoes(sup, "oficinaa", adm.id, setOf(Permissao.ESTOQUE.chave))
+        val s = c.adm
+        assertTrue(s.pode(Permissao.ESTOQUE))
+        assertFalse(s.pode(Permissao.TECNICOS))
+        assertThrows(ErroServidor::class.java) { c.servidor.criarTecnico(s, "Novo Tecnico", "novo", "novo123", "u1") }
+        assertThrows(ErroServidor::class.java) { c.servidor.auditoria(s) }
+        assertThrows(ErroServidor::class.java) { c.servidor.definirPermissoes(s, "oficinaa", adm.id, Permissao.todas) }
+        c.servidor.bloquearCliente(sup, "oficinaa", true)
+        assertThrows(ErroServidor::class.java) { c.tec }
+        c.servidor.bloquearCliente(sup, "oficinaa", false)
+        c.tec
+        c.servidor.excluirCliente(sup, "oficinaa")
+        assertThrows(ErroServidor::class.java) { c.adm }
+        assertTrue(c.servidor.empresa("oficinaa")!!.excluida) // nada apagado: a empresa continua lá
+    }
+
+    @Test fun `CNPJ confere os digitos e a busca acha por nome ou CNPJ`() {
+        assertTrue(cnpjValido("70.653.829/0001-79"))
+        assertFalse(cnpjValido("70.653.829/0001-78"))
+        assertFalse(cnpjValido("11111111111111"))
+        val l = listOf(Empresa("a", "Agro Drones", true, cnpj = "70.653.829/0001-79"), Empresa("b", "Oficina Boa", true))
+        assertEquals("a", filtrarClientes(l, "agro").single().codigo)
+        assertEquals("a", filtrarClientes(l, "653829").single().codigo)
+        assertEquals("b", filtrarClientes(l, "boa").single().codigo)
     }
 }
 

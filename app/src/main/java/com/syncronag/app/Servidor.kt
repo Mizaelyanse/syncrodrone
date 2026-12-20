@@ -55,7 +55,7 @@ fun Servidor.sessaoAtual(): Sessao? {
     val id = dados.texto(S_USUARIO) ?: return null
     val empresa = empresa(emp) ?: return null
     val u = usuarios(emp).firstOrNull { it.id == id } ?: return null
-    if (!empresa.ativa || !u.ativo) return null
+    if (!empresa.ativa || empresa.excluida || !u.ativo) return null
     return sessaoDe(empresa, u)
 }
 
@@ -90,7 +90,18 @@ fun Servidor.sair() {
 }
 
 internal fun Servidor.sessaoDe(e: Empresa, u: Usuario) =
-    Sessao(e.codigo, e.nome, u.id, u.login, u.nome, u.papel, u.unidadeId)
+    Sessao(e.codigo, e.nome, u.id, u.login, u.nome, u.papel, u.unidadeId, u.permissoes)
+
+/** ADM com a caixinha liberada pelo suporte (o suporte pode tudo). */
+internal fun Servidor.exigePermissao(s: Sessao, p: Permissao) {
+    if (s.suporte) return
+    exigeAdm(s)
+    if (!s.pode(p)) throw ErroServidor("Sem permissão para isso (${p.rotulo}). Fale com o suporte SYNCRONAG.")
+}
+
+internal fun Servidor.exigeSuporte(s: Sessao) {
+    if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG pode fazer isso.")
+}
 
 internal fun Servidor.exigeAdm(s: Sessao) {
     if (!s.adm) throw ErroServidor("Só o administrador da empresa pode fazer isso.")
@@ -100,5 +111,8 @@ internal fun Servidor.agora() = System.currentTimeMillis()
 
 internal fun Servidor.empresa(codigo: String): Empresa? {
     val o = JSONObject((dados.texto(K_EMPRESAS) ?: "{}")).optJSONObject(codigo) ?: return null
-    return Empresa(codigo, o.getString("nome"), o.getBoolean("ativa"))
+    return Empresa(
+        codigo, o.getString("nome"), o.optBoolean("ativa", true), o.optString("cnpj"), o.optString("responsavel"),
+        o.optString("cargo"), o.optString("telefone"), o.optString("email"), o.optString("observacoes"), o.optBoolean("excluida"),
+    )
 }

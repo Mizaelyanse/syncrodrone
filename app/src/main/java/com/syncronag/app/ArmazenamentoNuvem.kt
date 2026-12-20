@@ -161,7 +161,8 @@ internal object Sincronia {
                     op("patch", "perfis", JSONObject().put("nome", u.getString("nome")).put("ativo", u.optBoolean("ativo", true))
                         .put("unidade", uuidOuNulo(u.optString("unidade"))).put("falhas", u.optInt("falhas"))
                         .put("espera_ate", u.optLong("esperaAte")).put("travado", u.optBoolean("travado"))
-                        .put("excluido", u.optBoolean("excluido")), filtro = "id=eq.${u.getString("id")}")
+                        .put("excluido", u.optBoolean("excluido"))
+                        .apply { u.optJSONObject("permissoes")?.let { put("permissoes", it) } }, filtro = "id=eq.${u.getString("id")}")
                 }
             }
             chave.startsWith(K_ESTOQUE) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (i, existia) ->
@@ -199,7 +200,10 @@ internal object Sincronia {
             }
             chave == K_EMPRESAS -> mudadosMapa(antigo, novo).map { (codigo, e) ->
                 val o = e as JSONObject
-                op("patch", "empresas", JSONObject().put("nome", o.getString("nome")).put("ativa", o.optBoolean("ativa", true)), filtro = "codigo=eq.$codigo")
+                op("patch", "empresas", JSONObject().put("nome", o.getString("nome")).put("ativa", o.optBoolean("ativa", true))
+                    .put("cnpj", o.optString("cnpj")).put("responsavel", o.optString("responsavel")).put("cargo", o.optString("cargo"))
+                    .put("telefone", o.optString("telefone")).put("email", o.optString("email")).put("observacoes", o.optString("observacoes"))
+                    .put("excluida", o.optBoolean("excluida")), filtro = "codigo=eq.$codigo")
             }
             chave == K_PEDIDOS -> mudadosComEstado(antigo, novo) { idPedido(it) }.map { (p, existia) ->
                 criarOuMudar("pedidos_plugin", JSONObject().put("id", idPedido(p)).put("empresa", p.getString("empresa"))
@@ -242,7 +246,12 @@ internal object Sincronia {
         fun texto(o: JSONObject, k: String) = if (o.isNull(k)) "" else o.optString(k)
 
         r[K_EMPRESAS] = JSONObject().apply {
-            linhas("empresas").forEach { put(it.getString("codigo"), JSONObject().put("nome", it.getString("nome")).put("ativa", it.optBoolean("ativa", true))) }
+            linhas("empresas").forEach {
+                put(it.getString("codigo"), JSONObject().put("nome", it.getString("nome")).put("ativa", it.optBoolean("ativa", true))
+                    .put("cnpj", texto(it, "cnpj")).put("responsavel", texto(it, "responsavel")).put("cargo", texto(it, "cargo"))
+                    .put("telefone", texto(it, "telefone")).put("email", texto(it, "email")).put("observacoes", texto(it, "observacoes"))
+                    .put("excluida", it.optBoolean("excluida")))
+            }
         }.toString()
         porEmpresa(K_UNIDADES, linhas("unidades")) { JSONObject().put("id", it.getString("id")).put("nome", it.getString("nome")) }
         porEmpresa(K_USUARIOS, linhas("perfis")) {
@@ -250,6 +259,7 @@ internal object Sincronia {
                 .put("papel", it.getString("papel")).put("ativo", it.optBoolean("ativo", true)).put("sal", "").put("hash", "")
                 .put("unidade", texto(it, "unidade")).put("falhas", it.optInt("falhas")).put("esperaAte", it.optLong("espera_ate"))
                 .put("travado", it.optBoolean("travado")).put("excluido", it.optBoolean("excluido"))
+                .put("permissoes", it.optJSONObject("permissoes") ?: JSONObject())
         }
         porEmpresa(K_ORDENS, linhas("ordens").sortedBy { it.optInt("numero") }) { it.getJSONObject("dados") }
         porEmpresa(K_ESTOQUE, linhas("estoque")) {

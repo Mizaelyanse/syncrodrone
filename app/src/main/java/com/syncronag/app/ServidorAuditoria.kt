@@ -23,7 +23,7 @@ fun Servidor.registrarAcesso(s: Sessao, acao: String, os: Int = 0) = auditar(s, 
 
 /** Linhas da empresa, mais novas primeiro. Só o ADM consulta. */
 fun Servidor.auditoria(s: Sessao): List<RegistroAuditoria> {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.AUDITORIA)
     val arr = JSONArray(dados.texto(K_AUDITORIA + s.empresa) ?: "[]")
     return (0 until arr.length()).map {
         val o = arr.getJSONObject(it)

@@ -75,7 +75,8 @@ class NuvemTest {
         tabelas["empresas"] = mutableListOf(JSONObject().put("codigo", "oficinaa").put("nome", "Oficina A").put("ativa", true))
         tabelas["unidades"] = mutableListOf(JSONObject().put("id", u1).put("empresa", "oficinaa").put("nome", "Centro"))
         tabelas["perfis"] = mutableListOf(
-            JSONObject().put("id", "adm-1").put("empresa", "oficinaa").put("login", "admin").put("nome", "Ana Admin").put("papel", "ADM").put("ativo", true).put("unidade", JSONObject.NULL),
+            JSONObject().put("id", "adm-1").put("empresa", "oficinaa").put("login", "admin").put("nome", "Ana Admin").put("papel", "ADM").put("ativo", true).put("unidade", JSONObject.NULL)
+                .put("permissoes", JSONObject().apply { Permissao.todas.forEach { put(it, true) } }),
             JSONObject().put("id", "tec-1").put("empresa", "oficinaa").put("login", "tec").put("nome", "Tiago Tecnico").put("papel", "TECNICO").put("ativo", true).put("unidade", u1),
         )
         senhas["adm-1"] = "admin123"; senhas["tec-1"] = "tec123"

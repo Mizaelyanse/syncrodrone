@@ -231,12 +231,6 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                     pedirExclusao = { contato, motivo ->
                         try { servidor.pedirExclusaoConta(s, contato, motivo); null } catch (e: ErroServidor) { e.message }
                     },
-                    renomearEmpresa = { n ->
-                        try { sessao = servidor.renomearEmpresa(s, n); null } catch (e: ErroServidor) { e.message }
-                    },
-                    mudarMeuNome = { n ->
-                        try { sessao = servidor.mudarMeuNome(s, n); null } catch (e: ErroServidor) { e.message }
-                    },
                     trocarSenha = { atual, nova, repetir ->
                         try { servidor.trocarMinhaSenha(s, atual, nova, repetir); null } catch (e: ErroServidor) { e.message }
                     },

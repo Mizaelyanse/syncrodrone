@@ -19,7 +19,7 @@ internal fun Servidor.definirStatusPlugin(empresa: String, plugin: String, st: S
 
 /** ADM: "tenho interesse" — o pedido vai para a SYNCRONAG. */
 fun Servidor.pedirPlugin(s: Sessao, plugin: String) {
-    exigeAdm(s)
+    exigePermissao(s, Permissao.PLUGINS)
     if (PLUGINS.none { it.id == plugin && it.pronto }) throw ErroServidor("Esse plugin ainda não está disponível.")
     if (statusPlugin(s.empresa, plugin) == StatusPlugin.Ativo) return
     definirStatusPlugin(s.empresa, plugin, StatusPlugin.Pendente)
