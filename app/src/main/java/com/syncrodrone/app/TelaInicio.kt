@@ -59,16 +59,22 @@ import androidx.compose.ui.unit.sp
 /** Azul da marca (fixo, para o topo ficar igual no modo claro e escuro). */
 val AzulMarca = Color(0xFF1877F2)
 
-/** Topo azul compacto: logo e nome SYNCRONAG lado a lado (login e tela inicial). */
+/**
+ * Topo azul compacto: logo e nome SYNCRONAG lado a lado e, embaixo, em letra menor,
+ * "Empresa / Usuário" de quem está logado ([subtitulo]; no login não tem).
+ */
 @Composable
-fun CabecalhoSyncronag() {
-    Row(
+fun CabecalhoSyncronag(subtitulo: String? = null) {
+    Column(
         Modifier
             .fillMaxWidth()
             .background(AzulMarca)
             .statusBarsPadding()
             // embaixo sobra só o que a folha branca cobre (36 dp) + um respiro
             .padding(top = 6.dp, bottom = 46.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+    Row(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -82,6 +88,19 @@ fun CabecalhoSyncronag() {
             letterSpacing = 2.sp,
         )
         Spacer(Modifier.width(12.dp)) // compensa a margem do desenho e centraliza o conjunto
+    }
+    subtitulo?.let {
+        Text(
+            it,
+            color = Color.White.copy(alpha = 0.85f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+    }
     }
 }
 
@@ -138,20 +157,24 @@ private class Atalho(val tela: Tela, val titulo: String, val icone: ImageVector,
 private fun CaixaMenu(a: Atalho, modifier: Modifier, abrir: () -> Unit) {
     Surface(
         onClick = abrir,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.heightIn(min = 96.dp),
+        modifier = modifier.heightIn(min = 72.dp),
     ) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(a.icone, contentDescription = null, tint = AzulMarca, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(a.titulo, style = MaterialTheme.typography.bodyLarge)
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).background(AzulMarca.copy(alpha = 0.10f), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(a.icone, contentDescription = null, tint = AzulMarca, modifier = Modifier.size(26.dp)) }
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Text(a.titulo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (a.detalhe.isNotBlank()) {
                     Text(a.detalhe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+            Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -187,22 +210,8 @@ fun TelaInicio(
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            CabecalhoSyncronag()
+            CabecalhoSyncronag("${sessao.empresaNome} / ${sessao.nome}")
             FolhaBranca(topo = 16.dp) {
-                // Empresa e usuário: logo à esquerda, nomes à direita
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LogoEmpresa(sessao.empresa, 64.dp)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(sessao.empresaNome, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text(
-                            "${sessao.nome} · ${sessao.papel.rotulo}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
                 faixaConexao?.let { Faixa(it, Color(0xFFECEFF1), Color(0xFF37474F)) {} }
                 // Avisos importantes em faixas discretas
                 if (sessao.adm && pendentes > 0) {
@@ -218,11 +227,9 @@ fun TelaInicio(
                 }
 
                 TituloComLinhas("Menu")
-                atalhos.chunked(2).forEach { linha ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        linha.forEach { a -> CaixaMenu(a, Modifier.weight(1f)) { abrir(a.tela) } }
-                        if (linha.size == 1) Spacer(Modifier.weight(1f))
-                    }
+                // Um menu por linha, de ponta a ponta (alvo grande, fácil de tocar)
+                atalhos.forEach { a ->
+                    CaixaMenu(a, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { abrir(a.tela) }
                 }
 
                 // Mais opções (como no modelo): configurações do usuário e auditoria (ADM)
