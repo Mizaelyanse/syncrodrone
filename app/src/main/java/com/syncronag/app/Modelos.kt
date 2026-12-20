@@ -249,6 +249,27 @@ data class OrdemServico(
     )
 }
 
+/**
+ * Tipo do aviso. Urgente = notifica no celular por padrão e fica no topo dos Avisos;
+ * informativo = só na lista (o ADM pode ligar a notificação em Configurações).
+ */
+enum class CategoriaAviso(val chave: String, val rotulo: String, val urgente: Boolean) {
+    DECISAO("decisao", "Pedem sua decisão (edições, voltar etapa)", true),
+    SYNCRONAG("syncronag", "Mensagens da SYNCRONAG", true),
+    ATRASO("atraso", "OS atrasadas", true),
+    RETORNO("retorno", "Retornos e defeitos repetidos", true),
+    SEGURANCA("seguranca", "Segurança (senha travada, exclusão de conta)", true),
+    ESTOQUE("estoque", "Estoque baixo", true),
+    NOVA_OS("nova_os", "Nova OS registrada", false),
+    ANDAMENTO("andamento", "Mudança de etapa", false),
+    PRONTA("pronta", "OS pronta e entregue", false),
+    TRANSFERENCIA("transferencia", "Transferência de unidade", false),
+    ;
+    companion object {
+        fun de(chave: String) = entries.firstOrNull { it.chave == chave } ?: ANDAMENTO
+    }
+}
+
 /** Aviso para o administrador (vira notificação no celular dele). */
 data class Aviso(
     val id: String,
@@ -258,6 +279,7 @@ data class Aviso(
     val em: Long,
     val notificado: Boolean,
     val lido: Boolean,
+    val categoria: CategoriaAviso = CategoriaAviso.ANDAMENTO,
 )
 
 /** Erro com mensagem pronta para mostrar na tela. */

@@ -22,7 +22,7 @@ fun Servidor.transferirUnidade(s: Sessao, numero: Int, unidadeId: String, obs: S
             ),
         )
     }
-    avisar(s, numero, "OS nº %04d mudou de unidade".format(numero), "De $origem para ${destino.nome}. ${obs.trim()} (${s.nome})")
+    avisar(s, numero, "OS nº %04d mudou de unidade".format(numero), "De $origem para ${destino.nome}. ${obs.trim()} (${s.nome})", CategoriaAviso.TRANSFERENCIA)
     auditar(s, "Transferiu a OS de $origem para ${destino.nome}: ${obs.trim()}", numero)
 }
 
@@ -54,10 +54,10 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
     gravarOrdens(s, todas + nova)
     dados.gravar(K_ULTIMO + s.empresa to numero)
     movimentarPecasOs(s, numero, unidade.id, sai = os.pecas, volta = emptyList())
-    avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} (${unidade.nome}). Registrada por ${s.nome}.")
+    avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} (${unidade.nome}). Registrada por ${s.nome}.", CategoriaAviso.NOVA_OS)
     // Alertas de reincidência vão para o ADM mesmo quando ele registrou
     alertas.filter { it.avisarAdm }.forEach {
-        novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}")
+        novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}", CategoriaAviso.RETORNO)
     }
     auditar(s, "Registrou a OS (${os.cliente} — ${os.aeronave}, ${unidade.nome})", numero)
     return numero
@@ -88,7 +88,7 @@ fun Servidor.editarOrdem(s: Sessao, numero: Int, editada: OrdemServico): Boolean
     }
     gravarOrdens(s, lista.map { if (it.numero == numero) nova else it })
     if (s.adm) movimentarPecasOs(s, numero, atual.unidadeId, sai = editada.pecas, volta = atual.pecas)
-    avisar(s, numero, "Edição aguardando confirmação", "OS nº ${"%04d".format(numero)} (${atual.cliente}) editada por ${s.nome}.")
+    avisar(s, numero, "Edição aguardando confirmação", "OS nº ${"%04d".format(numero)} (${atual.cliente}) editada por ${s.nome}.", CategoriaAviso.DECISAO)
     auditar(s, if (s.adm) "Editou os dados de entrada da OS" else "Editou a OS (aguardando confirmação do ADM)", numero)
     return !s.adm
 }
@@ -137,6 +137,7 @@ fun Servidor.mudarStatus(s: Sessao, numero: Int, status: StatusOs, obs: String) 
     avisar(
         s, numero, "OS nº %04d: ${status.rotulo}".format(numero),
         "${os.cliente} — ${os.aeronave}" + (if (obs.isNotBlank()) ". ${obs.trim()}" else "") + " (${s.nome})",
+        CategoriaAviso.ANDAMENTO,
     )
     auditar(s, "Mudou o status para ${status.rotulo}: ${obs.trim()}", numero)
 }
@@ -160,6 +161,7 @@ fun Servidor.finalizar(s: Sessao, numero: Int, f: Finalizacao) {
     avisar(
         s, numero, "OS nº %04d pronta para entrega".format(numero),
         "${os.cliente} — ${os.aeronave}. Finalizada por ${f.tecnicoNome} (${formatarHoras(f.minutosMaoDeObra)}).",
+        CategoriaAviso.PRONTA,
     )
     auditar(s, "Finalizou o serviço (assinado por ${f.tecnicoNome}, ${formatarHoras(f.minutosMaoDeObra)})", numero)
 }
@@ -200,7 +202,7 @@ fun Servidor.entregar(
             ),
         )
     }
-    avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por $nome. Entrega registrada por ${s.nome}.")
+    avisar(s, numero, "OS nº %04d entregue".format(numero), "Retirado por $nome. Entrega registrada por ${s.nome}.", CategoriaAviso.PRONTA)
     auditar(s, "Entregou o equipamento: retirada por $nome" + if (terceiro) " em nome do proprietário ${proprietarioNome.trim()}" else " (proprietário)", numero)
 }
 
@@ -249,7 +251,7 @@ fun Servidor.pedirVoltaEtapa(s: Sessao, numero: Int, motivo: String) {
         it.copy(pedidoVolta = PedidoVolta(destino, motivo.trim(), s.nome, agora()))
     }
     novoAviso(s.empresa, numero, "Pedido para voltar etapa · OS nº %04d".format(numero),
-        "${s.nome} pediu para voltar para \"${destino.rotulo}\": ${motivo.trim()}")
+        "${s.nome} pediu para voltar para \"${destino.rotulo}\": ${motivo.trim()}", CategoriaAviso.DECISAO)
     auditar(s, "Pediu para voltar a OS para ${destino.rotulo}: ${motivo.trim()}", numero)
 }
 

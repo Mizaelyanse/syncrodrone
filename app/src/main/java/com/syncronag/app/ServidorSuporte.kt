@@ -75,7 +75,7 @@ fun Servidor.excluirCliente(s: Sessao, codigo: String) {
 fun Servidor.notificarCliente(s: Sessao, codigo: String, titulo: String, texto: String) {
     exigeSuporte(s)
     if (titulo.isBlank() || texto.isBlank()) throw ErroServidor("Escreva o título e a mensagem.")
-    novoAviso(codigo, 0, "SYNCRONAG: ${titulo.trim()}", texto.trim())
+    novoAviso(codigo, 0, "SYNCRONAG: ${titulo.trim()}", texto.trim(), CategoriaAviso.SYNCRONAG)
     auditarCliente(s, codigo, "Suporte enviou o aviso \"${titulo.trim()}\"")
 }
 
@@ -127,7 +127,8 @@ fun Servidor.definirPluginCliente(s: Sessao, codigo: String, plugin: String, ati
     val nome = PLUGINS.firstOrNull { it.id == plugin }?.nome ?: plugin
     definirStatusPlugin(codigo, plugin, if (ativo) StatusPlugin.Ativo else StatusPlugin.Disponivel)
     novoAviso(codigo, 0, if (ativo) "Plugin liberado: $nome" else "Plugin desligado: $nome",
-        if (ativo) "A SYNCRONAG liberou o plugin. O menu já está disponível." else "Fale com a SYNCRONAG para saber mais.")
+        if (ativo) "A SYNCRONAG liberou o plugin. O menu já está disponível." else "Fale com a SYNCRONAG para saber mais.",
+        CategoriaAviso.SYNCRONAG)
     auditarCliente(s, codigo, (if (ativo) "Suporte liberou o plugin " else "Suporte desligou o plugin ") + nome)
 }
 

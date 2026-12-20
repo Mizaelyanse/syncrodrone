@@ -128,6 +128,7 @@ internal fun Servidor.mexerEstoque(s: Sessao, itemId: String, delta: Int, tipo: 
         novoAviso(
             s.empresa, numeroOs, "Estoque baixo: ${item.nome}",
             "Restam $saldo na unidade ${unidade(s.empresa, item.unidadeId)?.nome} (mínimo ${item.minimo}).",
+            CategoriaAviso.ESTOQUE,
         )
     }
 }

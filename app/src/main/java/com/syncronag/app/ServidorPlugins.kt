@@ -56,6 +56,7 @@ fun Servidor.responderPedido(s: Sessao, empresa: String, plugin: String, aprovar
         if (aprovar) "Plugin liberado: $nome" else "Plugin não liberado: $nome",
         if (aprovar) "A SYNCRONAG liberou o plugin. O menu já está disponível."
         else "Fale com a SYNCRONAG para saber mais.",
+        CategoriaAviso.SYNCRONAG,
     )
     auditar(empresa, "SYNCRONAG", "Suporte", if (aprovar) "Liberou o plugin $nome" else "Recusou o plugin $nome")
 }

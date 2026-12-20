@@ -9,6 +9,10 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # publicar a versão (GitHub Releases) que o app baixa sozinho
+    env:
+      VERSION_CODE: ${{ github.run_number }}   # cada build é uma versão nova (o app compara)
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +44,19 @@ jobs:
         with:
           name: syncronag-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Atualização pelo app: publica a versão com o APK de teste e o resumo do que mudou.
+      # O app confere a versão mais nova ao abrir e oferece "Atualizar agora".
+      - name: Publicar versão para atualização automática
+        if: github.ref == 'refs/heads/claude/keen-johnson-901mgq' || github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MENSAGEM: ${{ github.event.head_commit.message }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk syncronag.apk
+          printf '%s\n' "$MENSAGEM" | sed '/^Co-Authored-By/d;/^Claude-Session/d' > novidades.txt
+          gh release create "v${VERSION_CODE}" syncronag.apk --title "SYNCRONAG versão ${VERSION_CODE}" \
+            --notes-file novidades.txt --target "$GITHUB_SHA" --latest
 
       # Versão da loja (com R8). Sem a chave da loja, vem assinada com a chave de teste.
       - uses: actions/upload-artifact@v4

@@ -437,3 +437,21 @@ class EtapasTest {
         assertTrue(os().historico.last().obs.contains("autorizado por Ana Admin"))
     }
 }
+
+/** Avisos: urgente x dia a dia, sem repetir o mesmo aviso. */
+class AvisosTest {
+    @Test fun `avisos tem tipo e o mesmo aviso nao se repete`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "Em manutenção")
+        val sup = c.suporte
+        c.servidor.definirPluginCliente(sup, "oficinaa", PLUGIN_ESTOQUE_FINANCEIRO, true)
+        c.servidor.definirPluginCliente(sup, "oficinaa", PLUGIN_ESTOQUE_FINANCEIRO, true)
+        val avisos = c.servidor.avisos("oficinaa")
+        assertEquals(CategoriaAviso.NOVA_OS, avisos.first { it.titulo.startsWith("Nova OS") }.categoria)
+        assertEquals(CategoriaAviso.ANDAMENTO, avisos.first { it.titulo.contains("Em manutenção") }.categoria)
+        assertEquals(1, avisos.count { it.titulo.startsWith("Plugin liberado") })
+        assertTrue(avisos.first { it.titulo.startsWith("Plugin liberado") }.categoria.urgente)
+        assertFalse(CategoriaAviso.NOVA_OS.urgente)
+    }
+}

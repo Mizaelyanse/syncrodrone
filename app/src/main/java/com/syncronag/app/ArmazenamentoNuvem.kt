@@ -180,7 +180,8 @@ internal object Sincronia {
             chave.startsWith(K_AVISOS) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (a, existia) ->
                 if (!existia) op("insert", "avisos", JSONObject().put("id", a.getString("id")).put("empresa", emp(K_AVISOS)).put("numero", a.optInt("numero"))
                     .put("titulo", a.getString("titulo")).put("texto", a.getString("texto")).put("em", a.getLong("em"))
-                    .put("notificado", a.optBoolean("notificado")).put("lido", a.optBoolean("lido")))
+                    .put("notificado", a.optBoolean("notificado")).put("lido", a.optBoolean("lido"))
+                    .put("categoria", a.optString("categoria", "andamento")))
                 else op("patch", "avisos", JSONObject().put("notificado", a.optBoolean("notificado")).put("lido", a.optBoolean("lido")),
                     filtro = "id=eq.${a.getString("id")}")
             }
@@ -275,7 +276,7 @@ internal object Sincronia {
         porEmpresa(K_AVISOS, linhas("avisos").sortedBy { it.optLong("em") }) {
             JSONObject().put("id", it.getString("id")).put("numero", it.optInt("numero")).put("titulo", it.getString("titulo"))
                 .put("texto", it.getString("texto")).put("em", it.getLong("em")).put("notificado", it.optBoolean("notificado"))
-                .put("lido", it.optBoolean("lido"))
+                .put("lido", it.optBoolean("lido")).put("categoria", if (it.isNull("categoria")) "andamento" else it.optString("categoria"))
         }
         porEmpresa(K_AUDITORIA, linhas("auditoria").sortedBy { it.optLong("em") }) {
             JSONObject().put("em", it.optLong("em")).put("por", it.optString("por_nome")).put("papel", it.optString("papel"))

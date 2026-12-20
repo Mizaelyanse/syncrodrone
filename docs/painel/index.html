@@ -269,7 +269,7 @@ async function cliente(codigo) {
         <button class="btn" id="env">Enviar</button>`);
       m.querySelector("#env").onclick = () => { const t = m.querySelector("#t").value.trim(), x = m.querySelector("#x").value.trim(); m.remove();
         acao(async () => { if (!t || !x) throw new Error("Escreva o título e a mensagem.");
-          await criar("avisos", { id: crypto.randomUUID(), empresa: e.codigo, numero: 0, titulo: "SYNCRONAG: " + t, texto: x, em: Date.now(), notificado: false, lido: false });
+          await criar("avisos", { id: crypto.randomUUID(), empresa: e.codigo, numero: 0, titulo: "SYNCRONAG: " + t, texto: x, em: Date.now(), notificado: false, lido: false, categoria: "syncronag" });
           await auditar(e.codigo, `Suporte enviou o aviso "${t}"`); }, "Aviso enviado."); };
     };
     if (!e.excluida) {
@@ -332,7 +332,7 @@ async function cliente(codigo) {
         const status = liga ? "Ativo" : "Disponivel";
         existe ? await mudar("plugins", `empresa=eq.${e.codigo}&plugin=eq.${id}`, { status }) : await criar("plugins", { empresa: e.codigo, plugin: id, status });
         await criar("avisos", { id: crypto.randomUUID(), empresa: e.codigo, numero: 0, titulo: (liga ? "Plugin liberado: " : "Plugin desligado: ") + nome,
-          texto: liga ? "A SYNCRONAG liberou o plugin. O menu já está disponível." : "Fale com a SYNCRONAG para saber mais.", em: Date.now(), notificado: false, lido: false });
+          texto: liga ? "A SYNCRONAG liberou o plugin. O menu já está disponível." : "Fale com a SYNCRONAG para saber mais.", em: Date.now(), notificado: false, lido: false, categoria: "syncronag" });
         await auditar(e.codigo, (liga ? "Suporte liberou o plugin " : "Suporte desligou o plugin ") + nome);
       }, liga ? "Plugin liberado." : "Plugin desligado.");
     });
@@ -394,7 +394,7 @@ async function plugins() {
       const status = aprovar ? "Ativo" : "Recusado";
       ja.length ? await mudar("plugins", `empresa=eq.${p.empresa}&plugin=eq.${p.plugin}`, { status }) : await criar("plugins", { empresa: p.empresa, plugin: p.plugin, status });
       await criar("avisos", { id: crypto.randomUUID(), empresa: p.empresa, numero: 0, titulo: (aprovar ? "Plugin liberado: " : "Plugin não liberado: ") + nome,
-        texto: aprovar ? "A SYNCRONAG liberou o plugin. O menu já está disponível." : "Fale com a SYNCRONAG para saber mais.", em: Date.now(), notificado: false, lido: false });
+        texto: aprovar ? "A SYNCRONAG liberou o plugin. O menu já está disponível." : "Fale com a SYNCRONAG para saber mais.", em: Date.now(), notificado: false, lido: false, categoria: "syncronag" });
       await auditar(p.empresa, (aprovar ? "Suporte liberou o plugin " : "Suporte recusou o plugin ") + nome);
     }, aprovar ? "Plugin liberado." : "Pedido recusado."); };
   document.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => responder(b.dataset.ok, true));

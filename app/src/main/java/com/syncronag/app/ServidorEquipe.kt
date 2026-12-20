@@ -155,8 +155,8 @@ fun Servidor.verificarSenha(empresa: String, usuarioId: String, senha: String): 
         novo.travado -> {
             val titulo = "Usuário travado: ${u.nome}"
             val texto = "Errou a senha ${falhas} vezes. " + if (u.papel == Papel.ADM) "Quem destrava é o suporte SYNCRONAG." else "Destrave em Técnicos e unidades."
-            novoAviso(empresa, 0, titulo, texto)
-            if (u.papel == Papel.ADM) novoAviso(EMPRESA_SUPORTE, 0, titulo, "Empresa $empresa. $texto")
+            novoAviso(empresa, 0, titulo, texto, CategoriaAviso.SEGURANCA)
+            if (u.papel == Papel.ADM) novoAviso(EMPRESA_SUPORTE, 0, titulo, "Empresa $empresa. $texto", CategoriaAviso.SEGURANCA)
             mensagemTravado(novo)
         }
         novo.esperaAte > agora -> "Senha incorreta. Muitas tentativas: aguarde 1 minuto."
@@ -264,8 +264,8 @@ fun Servidor.pedirExclusaoConta(s: Sessao, contato: String, motivo: String) {
         throw ErroServidor("Já existe um pedido de exclusão em andamento para esta conta.")
     val p = PedidoExclusao(UUID.randomUUID().toString(), s.empresa, s.empresaNome, s.usuarioId, s.nome, contato.trim(), motivo.trim(), agora())
     gravarPedidosExclusao(pedidosExclusao() + p)
-    novoAviso(EMPRESA_SUPORTE, 0, "Pedido de exclusão de conta", "${s.nome} (${s.empresaNome}). Contato: ${contato.trim()}")
-    if (!s.adm) novoAviso(s.empresa, 0, "Pedido de exclusão de conta", "${s.nome} pediu a exclusão da conta à SYNCRONAG.")
+    novoAviso(EMPRESA_SUPORTE, 0, "Pedido de exclusão de conta", "${s.nome} (${s.empresaNome}). Contato: ${contato.trim()}", CategoriaAviso.SEGURANCA)
+    if (!s.adm) novoAviso(s.empresa, 0, "Pedido de exclusão de conta", "${s.nome} pediu a exclusão da conta à SYNCRONAG.", CategoriaAviso.SEGURANCA)
     auditar(s, "Pediu a exclusão da própria conta à SYNCRONAG")
 }
 

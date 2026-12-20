@@ -61,3 +61,10 @@ object Notificacoes {
         }
     }
 }
+
+/** Quais tipos de aviso apitam neste celular (o ADM escolhe em Configurações). Padrão: só os urgentes. */
+object PreferenciasAviso {
+    private fun prefs(ctx: android.content.Context) = ctx.getSharedPreferences("notificacoes", android.content.Context.MODE_PRIVATE)
+    fun ativo(ctx: android.content.Context, c: CategoriaAviso) = prefs(ctx).getBoolean(c.chave, c.urgente)
+    fun definir(ctx: android.content.Context, c: CategoriaAviso, ligado: Boolean) = prefs(ctx).edit().putBoolean(c.chave, ligado).apply()
+}

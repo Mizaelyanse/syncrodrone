@@ -1,5 +1,6 @@
 package com.syncronag.app
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
@@ -204,6 +205,21 @@ fun TelaConfiguracoes(
         // Empresa, nome e usuário: definidos pela SYNCRONAG (o ADM não altera)
         Linha("Empresa", sessao.empresaNome)
         Linha("Nome", sessao.nome)
+        if (sessao.adm) {
+            val ctxN = LocalContext.current
+            Text("Notificações neste celular", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 8.dp))
+            Text("Os desligados continuam aparecendo na tela de Avisos, só não apitam.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CategoriaAviso.entries.forEach { c ->
+                var ligado by remember { mutableStateOf(PreferenciasAviso.ativo(ctxN, c)) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.rotulo + if (c.urgente) " · urgente" else "", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    androidx.compose.material3.Switch(checked = ligado, onCheckedChange = { ligado = it; PreferenciasAviso.definir(ctxN, c, it) })
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         Linha("Usuário", sessao.login)
         Linha("Perfil", sessao.papel.rotulo)
         Linha("Servidor", "Modo de teste (só neste celular)")
@@ -326,28 +342,45 @@ fun TelaAvisos(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirOs: 
     // Ao abrir a tela, todos ficam lidos
     androidx.compose.runtime.LaunchedEffect(Unit) { servidor.marcarAvisosLidos(sessao) }
     val dh = java.text.SimpleDateFormat("dd/MM 'às' HH:mm", java.util.Locale("pt", "BR"))
+    val (urgentes, informativos) = avisos.partition { it.categoria.urgente }
     TelaComVoltar("Avisos", voltar) {
-        if (avisos.isEmpty()) Text("Nenhum aviso ainda. Quando um técnico registrar, mudar o status, finalizar ou entregar uma OS, aparece aqui e no celular.")
-        avisos.forEach { a ->
+        if (avisos.isEmpty()) Text("Nenhum aviso ainda.")
+        @Composable
+        fun cartao(a: Aviso, urgente: Boolean) {
             Card(
-                onClick = { abrirOs(a.numero) },
+                onClick = { if (a.numero > 0) abrirOs(a.numero) },
                 colors = CardDefaults.cardColors(
-                    containerColor = if (a.lido) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer,
+                    containerColor = when {
+                        urgente && !a.lido -> Color(0xFFFFF0D9)
+                        urgente -> Color(0xFFFFF8EE)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
                 ),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
             ) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            a.titulo,
-                            fontWeight = if (a.lido) FontWeight.Normal else FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(dh.format(a.em), style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    // Marca laranja: precisa de atenção
+                    if (urgente) Box(Modifier.width(5.dp).fillMaxHeight().background(Color(0xFFF47230)))
+                    Column(Modifier.padding(14.dp).weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(a.titulo, fontWeight = if (a.lido) FontWeight.Normal else FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(dh.format(a.em), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Text(a.texto, style = MaterialTheme.typography.bodyMedium,
+                            color = if (urgente) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(a.texto, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+        }
+        if (urgentes.isNotEmpty()) {
+            Text("Precisam de atenção", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = Color(0xFFB4521A), modifier = Modifier.padding(bottom = 8.dp))
+            urgentes.forEach { cartao(it, true) }
+        }
+        if (informativos.isNotEmpty()) {
+            Text("Dia a dia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+            informativos.forEach { cartao(it, false) }
         }
     }
 }

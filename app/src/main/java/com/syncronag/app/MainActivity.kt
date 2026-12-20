@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
                     AberturaApp(primeiraVez) { Abertura.marcarVista(this); abertura = false }
                 } else {
                     App(osParaAbrir.value, { osParaAbrir.value = null }, retomadas.intValue)
+                    VerificarAtualizacao() // pop-up se houver versão nova
                 }
             }
         }
@@ -132,7 +133,8 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         if (!s.adm) return
         servidor.verificarAtrasos(s)
         if (Notificacoes.permitido(context)) {
-            Notificacoes.mostrar(context, servidor.avisosParaNotificar(s), s.empresaNome)
+            // Só os tipos ligados apitam (os outros ficam só na lista de Avisos)
+            Notificacoes.mostrar(context, servidor.avisosParaNotificar(s).filter { PreferenciasAviso.ativo(context, it.categoria) }, s.empresaNome)
         }
         avisosNovos = servidor.avisos(s.empresa).count { !it.lido }
     }
