@@ -21,6 +21,9 @@ class ArmazenamentoNuvem(
     private val enviarEm: Executor = Executors.newSingleThreadExecutor(),
 ) : Armazenamento {
 
+    /** Lê do celular (já aberta) a foto/assinatura a enviar; null = não está neste celular. */
+    var lerArquivo: (String) -> ByteArray? = { null }
+
     /** Chamado (fora da tela) quando o envio terminou com erro definitivo de uma operação. */
     var aoRecusar: (String) -> Unit = {}
 
@@ -77,22 +80,56 @@ class ArmazenamentoNuvem(
         when (op.getString("tipo")) {
             "insert" -> remoto.gravar(tabela, JSONArray().put(op.getJSONObject("linha")))
             "patch" -> remoto.atualizar(tabela, op.getString("filtro"), op.getJSONObject("linha"))
+            // Foto/assinatura: sobe uma vez só; se não está neste celular, outro já enviou
+            "arquivo" -> {
+                val nome = op.getString("nome")
+                val enviados = local.conjunto(K_ENVIADOS)
+                if (nome in enviados) return
+                val bytes = lerArquivo(nome) ?: return
+                remoto.enviarArquivo("${op.getString("empresa")}/$nome", bytes, if (nome.endsWith(".png")) "image/png" else "image/jpeg")
+                local.gravar(K_ENVIADOS to enviados + nome)
+            }
         }
     }
 
     /**
-     * Traz tudo o que a pessoa logada pode ver e substitui a cópia local.
+     * Sincronização inteligente: pede ao servidor só as linhas alteradas desde a última vez
+     * (cada linha tem "alterado_em", que o banco atualiza sozinho). Guarda as linhas do servidor
+     * e remonta a cópia local só se algo mudou. [completo] = baixa tudo de novo (ao entrar e a
+     * cada 6 horas: cobre permissões novas e correções feitas direto no servidor).
      * Antes, envia o que está na fila (senão a cópia local perderia o que ainda não subiu).
      * Devolve false se não deu para falar com o servidor.
      */
     @Synchronized
-    fun baixar(empresa: String): Boolean {
+    fun baixar(empresa: String, completo: Boolean = false): Boolean {
         if (!enviar()) return false
-        val novos = try {
-            Sincronia.paraLocal(empresa) { tabela -> remoto.ler(tabela) }
+        val agora = System.currentTimeMillis()
+        val tudo = completo || agora - local.inteiro(K_ULTIMO_COMPLETO, 0).toLong() * 1000 > 6 * 3_600_000L ||
+            local.texto(K_EMPRESA_SYNC) != empresa
+        var mudou = tudo
+        val linhasPorTabela = HashMap<String, JSONObject>()
+        try {
+            Sincronia.TABELAS.forEach { t ->
+                val guardadas = if (tudo) JSONObject() else JSONObject(local.texto(K_LINHAS + t) ?: "{}")
+                val cursor = if (tudo) null else local.texto(K_CURSOR + t)
+                val filtro = (if (cursor != null) "alterado_em=gte." + java.net.URLEncoder.encode(cursor, "UTF-8") + "&" else "") + "order=alterado_em.asc"
+                val novas = remoto.ler(t, filtro)
+                var maior = cursor
+                for (i in 0 until novas.length()) {
+                    val l = novas.getJSONObject(i)
+                    val k = Sincronia.chaveDaLinha(t, l)
+                    if (guardadas.optJSONObject(k)?.toString() != l.toString()) { guardadas.put(k, l); mudou = true }
+                    l.optString("alterado_em").takeIf { it.isNotEmpty() }?.let { if (maior == null || it > maior!!) maior = it }
+                }
+                linhasPorTabela[t] = guardadas
+                local.gravar(K_LINHAS + t to guardadas.toString(), K_CURSOR + t to maior)
+            }
         } catch (e: SemConexao) {
             return false
         }
+        if (tudo) local.gravar(K_ULTIMO_COMPLETO to (agora / 1000).toInt(), K_EMPRESA_SYNC to empresa)
+        if (!mudou) return true // nada novo: não remonta nada
+        val novos = Sincronia.paraLocal(empresa) { t -> JSONArray(linhasPorTabela[t]!!.let { o -> o.keys().asSequence().map { o.get(it) }.toList() }) }
         // Direto na cópia local: o que veio do servidor não volta para a fila
         local.gravar(*novos.toList().toTypedArray())
         return true
@@ -100,11 +137,28 @@ class ArmazenamentoNuvem(
 
     private companion object {
         const val K_FILA = "__fila_nuvem"
+        const val K_ENVIADOS = "__arquivos_enviados"
+        const val K_LINHAS = "__linhas:"
+        const val K_CURSOR = "__cursor:"
+        const val K_ULTIMO_COMPLETO = "__ultimo_completo"
+        const val K_EMPRESA_SYNC = "__empresa_sync"
     }
 }
 
 /** Tradução entre o formato do app (chaves com JSON) e as tabelas do servidor. */
 internal object Sincronia {
+
+    val TABELAS = listOf("empresas", "unidades", "perfis", "ordens", "estoque", "movimentos", "avisos",
+        "auditoria", "config", "plugins", "pedidos_plugin", "pedidos_exclusao")
+
+    /** Identidade de cada linha (para trocar a versão antiga pela nova). */
+    fun chaveDaLinha(t: String, l: JSONObject): String = when (t) {
+        "empresas" -> l.getString("codigo")
+        "ordens" -> l.getString("empresa") + "|" + l.get("numero")
+        "config" -> l.getString("empresa") + "|" + l.getString("chave")
+        "plugins" -> l.getString("empresa") + "|" + l.getString("plugin")
+        else -> l.opt("id")?.toString() ?: l.toString()
+    }
 
     private fun op(tipo: String, tabela: String, linha: JSONObject, conflito: String? = null, filtro: String? = null) =
         JSONObject().put("tipo", tipo).put("tabela", tabela).put("linha", linha)
@@ -143,12 +197,16 @@ internal object Sincronia {
         if (novo == null || antigo == novo) return emptyList()
         fun emp(prefixo: String) = chave.removePrefix(prefixo)
         return when {
-            chave.startsWith(K_ORDENS) -> mudadosComEstado(antigo, novo) { it.optInt("numero").toString() }.map { (o, existia) ->
+            chave.startsWith(K_ORDENS) -> mudadosComEstado(antigo, novo) { it.optInt("numero").toString() }.flatMap { (o, existia) ->
                 val e = emp(K_ORDENS)
-                criarOuMudar("ordens", JSONObject().put("empresa", e).put("numero", o.getInt("numero"))
+                // Fotos e assinatura da OS sobem para o cofre de arquivos (uma vez só)
+                val arquivos = (o.optJSONArray("fotos")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()) +
+                    listOfNotNull(o.optJSONObject("entrega")?.optString("assinatura")?.takeIf { it.isNotBlank() })
+                listOf(criarOuMudar("ordens", JSONObject().put("empresa", e).put("numero", o.getInt("numero"))
                     .put("status", o.optString("status")).put("unidade", uuidOuNulo(o.optString("unidadeId")))
                     .put("serie", o.optString("serie")).put("cliente", o.optString("cliente")).put("dados", o),
-                    existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))
+                    existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))) +
+                    arquivos.map { JSONObject().put("tipo", "arquivo").put("tabela", "fotos").put("empresa", e).put("nome", it) }
             }
             chave.startsWith(K_UNIDADES) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (u, existia) ->
                 criarOuMudar("unidades", JSONObject().put("id", u.getString("id")).put("empresa", emp(K_UNIDADES)).put("nome", u.getString("nome")),

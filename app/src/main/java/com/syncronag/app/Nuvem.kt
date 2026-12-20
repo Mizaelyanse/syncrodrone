@@ -27,6 +27,10 @@ interface Remoto {
     fun gravar(tabela: String, linhas: JSONArray, conflito: String? = null)
     fun atualizar(tabela: String, filtro: String, valores: JSONObject)
     fun proximaOs(): Int
+
+    /** Fotos e assinaturas (cofre privado: cada empresa só a própria pasta). */
+    fun enviarArquivo(caminho: String, bytes: ByteArray, tipo: String)
+    fun baixarArquivo(caminho: String): ByteArray?
 }
 
 /** Sem internet ou servidor fora do ar (diferente de "o servidor recusou"). */
@@ -96,6 +100,48 @@ class NuvemSupabase(context: Context) : Remoto {
     }
 
     override fun proximaOs(): Int = texto("POST", "/rest/v1/rpc/proxima_os", "{}", emptyMap()).trim().toInt()
+
+    override fun enviarArquivo(caminho: String, bytes: ByteArray, tipo: String) {
+        try {
+            binario("POST", "/storage/v1/object/fotos/$caminho", bytes, tipo)
+        } catch (e: ErroServidor) {
+            // Já enviado antes (outra tentativa): está tudo certo
+            if (e.message?.contains("exist", ignoreCase = true) != true && e.message?.contains("Duplicate", ignoreCase = true) != true) throw e
+        }
+    }
+
+    override fun baixarArquivo(caminho: String): ByteArray? = runCatching {
+        binario("GET", "/storage/v1/object/authenticated/fotos/$caminho", null, null)
+    }.getOrNull()
+
+    private fun binario(metodo: String, caminho: String, corpo: ByteArray?, tipo: String?): ByteArray {
+        val t = tokenValido()
+        val c = try {
+            (URL(ConfigNuvem.URL + caminho).openConnection() as HttpURLConnection).apply {
+                requestMethod = metodo
+                connectTimeout = 15_000
+                readTimeout = 60_000
+                setRequestProperty("apikey", ConfigNuvem.CHAVE)
+                setRequestProperty("Authorization", "Bearer $t")
+                if (tipo != null) setRequestProperty("Content-Type", tipo)
+                if (corpo != null) { doOutput = true; outputStream.use { it.write(corpo) } }
+            }
+        } catch (e: IOException) {
+            throw SemConexao("Sem conexão com o servidor. Verifique a internet.")
+        }
+        try {
+            val codigo = c.responseCode
+            if (codigo >= 400) {
+                val r = c.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                throw ErroServidor(if (codigo == 409 || r.contains("exist")) "already exists" else mensagemDeErro(codigo, r))
+            }
+            return c.inputStream.use { it.readBytes() }
+        } catch (e: IOException) {
+            throw SemConexao("Sem conexão com o servidor. Verifique a internet.")
+        } finally {
+            c.disconnect()
+        }
+    }
 
     // ---------- HTTP ----------
 

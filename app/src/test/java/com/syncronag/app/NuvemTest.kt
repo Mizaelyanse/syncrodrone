@@ -2,6 +2,7 @@ package com.syncronag.app
 
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -46,7 +47,23 @@ class ServidorFalso : Remoto {
         return JSONObject().put("ok", true)
     }
 
-    override fun ler(tabela: String, filtro: String): JSONArray { rede(); return JSONArray(t(tabela).map { JSONObject(it.toString()) }) }
+    val arquivos = HashMap<String, ByteArray>()
+    var leituras = 0 // linhas entregues (para conferir que a sincronia é incremental)
+    private var relogio = 0L
+    // Como o gatilho do banco: toda inserção/alteração carimba "alterado_em"
+    private fun carimbo() = "2026-01-01T00:00:%012d".format(++relogio)
+
+    override fun ler(tabela: String, filtro: String): JSONArray {
+        rede()
+        val desde = filtro.split("&").firstOrNull { it.startsWith("alterado_em=gte.") }
+            ?.let { java.net.URLDecoder.decode(it.removePrefix("alterado_em=gte."), "UTF-8") }
+        val r = t(tabela).filter { desde == null || it.optString("alterado_em") >= desde }.map { JSONObject(it.toString()) }
+        leituras += r.size
+        return JSONArray(r)
+    }
+
+    override fun enviarArquivo(caminho: String, bytes: ByteArray, tipo: String) { rede(); arquivos.putIfAbsent(caminho, bytes) }
+    override fun baixarArquivo(caminho: String): ByteArray? { rede(); return arquivos[caminho] }
 
     override fun gravar(tabela: String, linhas: JSONArray, conflito: String?) {
         rede()
@@ -54,14 +71,14 @@ class ServidorFalso : Remoto {
             val l = JSONObject(linhas.getJSONObject(i).toString())
             // Como o banco de verdade: a auditoria ganha hora e autor do próprio servidor
             if (tabela == "auditoria") l.put("em", System.currentTimeMillis()).put("por_nome", logadoComo?.optString("nome") ?: "")
-            t(tabela).add(l)
+            t(tabela).add(l.put("alterado_em", carimbo()))
         }
     }
 
     override fun atualizar(tabela: String, filtro: String, valores: JSONObject) {
         rede()
         val conds = filtro.split("&").map { it.substringBefore("=") to it.substringAfter("=eq.") }
-        t(tabela).filter { l -> conds.all { (k, v) -> l.opt(k)?.toString() == v } }.forEach { l -> valores.keys().forEach { k -> l.put(k, valores.get(k)) } }
+        t(tabela).filter { l -> conds.all { (k, v) -> l.opt(k)?.toString() == v } }.forEach { l -> valores.keys().forEach { k -> l.put(k, valores.get(k)) }; l.put("alterado_em", carimbo()) }
     }
 
     override fun proximaOs(): Int { rede(); return ++ultimaOs }
@@ -147,5 +164,39 @@ class NuvemTest {
         val b = celular(f)
         b.entrar("Oficina A", "admin", "admin123")
         assertEquals(JSONArray(antes).getJSONObject(0).toString(), JSONArray(b.dados.texto(K_ORDENS + "oficinaa")).getJSONObject(0).toString())
+    }
+
+    @Test fun `sincronia baixa so o que mudou`() {
+        val f = servidorFalso()
+        val a = celular(f); val b = celular(f)
+        val tec = a.entrar("Oficina A", "tec", "tec123")
+        val adm = b.entrar("Oficina A", "admin", "admin123")
+        val n = b.salvarOrdem(adm, os(adm))
+        assertTrue(a.atualizarDaNuvem(tec))
+        assertEquals(1, a.ordens(tec).size)
+        // Nada mudou: não traz linha nenhuma nova (só as do próprio cursor)
+        f.leituras = 0
+        assertTrue(a.atualizarDaNuvem(tec))
+        val semMudanca = f.leituras
+        b.mudarStatus(adm, n, StatusOs.EmManutencao, "Trocando")
+        f.leituras = 0
+        assertTrue(a.atualizarDaNuvem(tec))
+        assertTrue("leu ${f.leituras} linhas", f.leituras < 15)
+        assertTrue(semMudanca < 15)
+        assertEquals(StatusOs.EmManutencao, a.ordens(tec).single().status)
+    }
+
+    @Test fun `foto sobe para a pasta da empresa uma vez so`() {
+        val f = servidorFalso()
+        val nuvem = ArmazenamentoNuvem(ArmazenamentoMemoria(), f, naHora)
+        var lidas = 0
+        nuvem.lerArquivo = { nome -> lidas++; if (nome == "foto.jpg") byteArrayOf(1, 2, 3) else null }
+        val a = Servidor(nuvem, null, f)
+        val tec = a.entrar("Oficina A", "tec", "tec123")
+        val n = a.salvarOrdem(tec, os(tec))
+        assertArrayEquals(byteArrayOf(1, 2, 3), f.baixarArquivo("oficinaa/foto.jpg"))
+        a.mudarStatus(tec, n, StatusOs.EmDiagnostico, "Abrindo")
+        assertEquals(1, lidas) // já enviada: não lê nem envia de novo
+        assertEquals(0, a.pendentesDeEnvio())
     }
 }

@@ -42,7 +42,13 @@ class Servidor(
             doApp ?: run {
                 val ctx = context.applicationContext
                 val remoto = NuvemSupabase(ctx)
-                Servidor(ArmazenamentoNuvem(ArmazenamentoCelular(ctx, "nuvem_cache"), remoto), null, remoto).also { doApp = it }
+                val nuvem = ArmazenamentoNuvem(ArmazenamentoCelular(ctx, "nuvem_cache"), remoto)
+                nuvem.lerArquivo = { nome -> Fotos.bytes(ctx, nome) }
+                Servidor(nuvem, null, remoto).also { s ->
+                    doApp = s
+                    // Foto que não está neste celular: baixa da pasta da empresa só quando for vista
+                    Fotos.baixarDaNuvem = { nome -> s.sessaoAtual()?.empresa?.let { remoto.baixarArquivo("$it/$nome") } }
+                }
             }
         }
     }

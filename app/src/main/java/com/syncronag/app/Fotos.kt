@@ -17,8 +17,8 @@ import kotlin.math.max
  */
 object Fotos {
     const val MAXIMO_POR_OS = 8
-    private const val LADO_MAXIMO = 1600
-    private const val QUALIDADE = 75
+    private const val LADO_MAXIMO = 1280 // ~100–200 KB: nítida para registro, leve para a nuvem
+    private const val QUALIDADE = 70
 
     fun pasta(ctx: Context) = File(ctx.filesDir, "fotos").apply { mkdirs() }
 
@@ -64,10 +64,21 @@ object Fotos {
         arquivo(ctx, nome).writeBytes(Cofre.cifrarArquivo(bytes))
     }
 
-    /** Bytes da imagem já abertos (aceita também arquivos antigos, sem criptografia). */
-    private fun bytes(ctx: Context, nome: String): ByteArray? {
+    /** Baixa da nuvem uma foto que não está neste celular (null = sem servidor / sem conexão). */
+    @Volatile var baixarDaNuvem: ((String) -> ByteArray?)? = null
+
+    /**
+     * Bytes da imagem já abertos (aceita também arquivos antigos, sem criptografia).
+     * Se não está neste celular, baixa da nuvem só agora (ao abrir a OS ou gerar o PDF) e guarda.
+     * Rede: chamar fora da tela.
+     */
+    internal fun bytes(ctx: Context, nome: String): ByteArray? {
         val f = arquivo(ctx, nome)
-        if (!f.exists()) return null
+        if (!f.exists()) {
+            val b = baixarDaNuvem?.invoke(nome) ?: return null
+            runCatching { f.writeBytes(Cofre.cifrarArquivo(b)) }
+            return b
+        }
         return Cofre.decifrarArquivo(f.readBytes())
     }
 

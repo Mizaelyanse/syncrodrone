@@ -15,7 +15,7 @@ internal fun Servidor.entrarNaNuvem(r: Remoto, empresa: String, login: String, s
     val perfil = resp.getJSONObject("perfil")
     val codigo = perfil.getString("empresa")
     val n = nuvem ?: throw ErroServidor("Armazenamento sem servidor.")
-    if (!n.baixar(codigo)) throw SemConexao("Sem conexão com o servidor. Verifique a internet.")
+    if (!n.baixar(codigo, completo = true)) throw SemConexao("Sem conexão com o servidor. Verifique a internet.")
     val e = empresa(codigo) ?: throw ErroServidor("Empresa não encontrada.")
     val u = usuarios(codigo).firstOrNull { it.id == perfil.getString("id") } ?: throw ErroServidor("Usuário não encontrado.")
     dados.gravar(S_EMPRESA to codigo, S_USUARIO to u.id)
