@@ -400,3 +400,19 @@ class AcompanhamentoTest {
         assertTrue(msg.contains(link) && msg.contains("OS nº %04d".format(n)))
     }
 }
+
+/** Andamento: o técnico avança; voltar etapa só o ADM. */
+class EtapasTest {
+    @Test fun `tecnico avanca e pausa, mas so o ADM volta etapa`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "Em manutenção")
+        c.servidor.mudarStatus(c.tec, n, StatusOs.AguardandoPeca, "Aguardando peça") // pausar pode
+        c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "Em manutenção")
+        assertThrows(ErroServidor::class.java) { c.servidor.mudarStatus(c.tec, n, StatusOs.Recebido, "Voltou etapa: x") }
+        c.servidor.finalizar(c.tec, n, c.finalizacao())
+        assertThrows(ErroServidor::class.java) { c.servidor.mudarStatus(c.tec, n, StatusOs.EmManutencao, "Voltou etapa: x") }
+        c.servidor.mudarStatus(c.adm, n, StatusOs.EmManutencao, "Voltou etapa: faltou teste")
+        assertEquals(StatusOs.EmManutencao, c.servidor.ordens(c.adm).first { it.numero == n }.status)
+    }
+}

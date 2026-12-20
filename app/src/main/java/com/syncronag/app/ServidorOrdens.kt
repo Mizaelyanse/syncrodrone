@@ -126,6 +126,9 @@ fun Servidor.mudarStatus(s: Sessao, numero: Int, status: StatusOs, obs: String) 
     atualizar(s, numero) {
         if (!it.status.aberta) throw ErroServidor("Essa OS já foi entregue.")
         if (obs.isBlank()) throw ErroServidor("Informe a observação do andamento.")
+        // Voltar etapa (sair de Pronto, ou voltar a Recebido) só o administrador
+        if (!s.adm && (it.status == StatusOs.Pronto || (status == StatusOs.Recebido && it.status != StatusOs.Recebido)))
+            throw ErroServidor("Só o administrador pode voltar a etapa da OS.")
         if (!it.autorizada && status !in StatusOs.antesDaAutorizacao)
             throw ErroServidor("A OS aguarda a aprovação do orçamento. Até lá só triagem/diagnóstico.")
         it.copy(status = status, historico = it.historico + EventoStatus(status, obs.trim(), s.nome, agora()))

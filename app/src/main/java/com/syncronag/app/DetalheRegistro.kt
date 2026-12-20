@@ -10,6 +10,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -178,6 +179,9 @@ private fun CartaoAcoes(
     val pdf = rememberAcoesPdf(os, sessao, registrar)
     var menu by remember { mutableStateOf(false) }
     var escolhendo by remember { mutableStateOf<GrupoAndamento?>(null) }
+    var avancarPara by remember { mutableStateOf<String?>(null) }
+    var confirmar by remember { mutableStateOf<StatusOs?>(null) }
+    var voltando by remember { mutableStateOf(false) }
     val prazo = LocalRegras.current.prazoAtraso
     val grupo = GrupoAndamento.entries.firstOrNull { os.status in it.status }
 
@@ -226,32 +230,129 @@ private fun CartaoAcoes(
         return
     }
 
-    // Os 3 botões do andamento (o atual fica cheio)
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        BotaoAndamento("Em trabalho", GrupoAndamento.Trabalhando, grupo == GrupoAndamento.Trabalhando, Modifier.weight(1f)) {
-            escolhendo = GrupoAndamento.Trabalhando
-        }
-        BotaoAndamento("Aguardando", GrupoAndamento.Aguardando, grupo == GrupoAndamento.Aguardando, Modifier.weight(1f)) {
-            escolhendo = GrupoAndamento.Aguardando
-        }
-        if (os.status == StatusOs.Pronto) {
-            BotaoAndamento("Entregar", GrupoAndamento.Saida, true, Modifier.weight(1f), onClick = entregar)
-        } else {
-            BotaoAndamento("Finalizar", GrupoAndamento.Saida, false, Modifier.weight(1f), habilitado = os.autorizada, onClick = finalizar)
-        }
+    // ---------- Linha de etapas (igual à que o cliente vê) + UM botão de avançar ----------
+    val etapa = when (grupo) { GrupoAndamento.Aguardando -> 0; GrupoAndamento.Trabalhando -> 1; GrupoAndamento.Saida -> 2; null -> 0 }
+    LinhaEtapas(etapa)
+    // O que "avançar" faz em cada etapa
+    val proximo: Pair<String, () -> Unit>? = when {
+        os.status == StatusOs.Pronto -> "Entregar ao cliente" to entregar
+        grupo == GrupoAndamento.Trabalhando && os.autorizada -> "Finalizar serviço" to finalizar
+        grupo == GrupoAndamento.Aguardando && os.autorizada -> "Em trabalho" to { confirmar = StatusOs.EmManutencao }
+        grupo == GrupoAndamento.Aguardando -> "Diagnóstico" to { confirmar = StatusOs.EmDiagnostico }
+        else -> null // em diagnóstico aguardando o orçamento
     }
-    if (!os.autorizada) {
+    if (proximo != null) {
+        Button(
+            onClick = { avancarPara = proximo.first },
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            shape = RoundedCornerShape(16.dp),
+        ) { Text("Avançar: ${proximo.first}  ›", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+    } else {
         Text(
             "Aguardando o cliente aprovar o orçamento para começar a manutenção.",
-            color = Color(0xFF6B4E00),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(bottom = 6.dp),
+            color = Color(0xFF6B4E00), style = MaterialTheme.typography.bodyMedium,
         )
+    }
+    // Ações menores: pausar (técnico) e voltar etapa (só ADM)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        if (sessao.adm && (grupo == GrupoAndamento.Trabalhando || os.status == StatusOs.Pronto)) {
+            TextButton(onClick = { voltando = true }) { Text("‹ Voltar etapa") }
+        } else Spacer(Modifier.width(1.dp))
+        if (grupo == GrupoAndamento.Trabalhando) {
+            TextButton(onClick = { escolhendo = GrupoAndamento.Aguardando }) { Text("Pausar (aguardando)") }
+        }
     }
     Spacer(Modifier.height(6.dp))
 
+    // Confirmação de avançar
+    avancarPara?.let { destino ->
+        AlertDialog(
+            onDismissRequest = { avancarPara = null },
+            title = { Text("Avançar etapa") },
+            text = { Text("Deseja mesmo avançar a OS nº %04d para \"$destino\"?".format(os.numero)) },
+            confirmButton = {
+                TextButton(onClick = { avancarPara = null; proximo?.second?.invoke() }) { Text("Sim, avançar") }
+            },
+            dismissButton = { TextButton(onClick = { avancarPara = null }) { Text("Cancelar") } },
+        )
+    }
+    // Avançar para "em trabalho" / "diagnóstico": grava com observação opcional
+    confirmar?.let { st ->
+        var obs by remember { mutableStateOf("") }
+        var erro by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { confirmar = null },
+            title = { Text(st.rotulo) },
+            text = {
+                Column {
+                    OutlinedTextField(obs, { obs = it }, label = { Text("Observação (opcional)") }, modifier = Modifier.fillMaxWidth())
+                    erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    erro = rapido(st, if (obs.isBlank()) st.rotulo else "${st.rotulo}: ${obs.trim()}")
+                    if (erro == null) confirmar = null
+                }) { Text("Confirmar") }
+            },
+            dismissButton = { TextButton(onClick = { confirmar = null }) { Text("Cancelar") } },
+        )
+    }
+    // Voltar etapa: só o administrador, com motivo
+    if (voltando) {
+        val destino = if (os.status == StatusOs.Pronto) StatusOs.EmManutencao else StatusOs.Recebido
+        var motivo by remember { mutableStateOf("") }
+        var erro by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { voltando = false },
+            title = { Text("Voltar etapa") },
+            text = {
+                Column {
+                    Text("A OS volta para \"${destino.rotulo}\". Fica registrado no andamento e na auditoria.")
+                    OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo (obrigatório)") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    erro = if (motivo.isBlank()) "Informe o motivo." else rapido(destino, "Voltou etapa: ${motivo.trim()}")
+                    if (erro == null) voltando = false
+                }) { Text("Voltar etapa", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { voltando = false }) { Text("Cancelar") } },
+        )
+    }
+
     escolhendo?.let { g ->
         DialogoRapido(g, os, fechar = { escolhendo = null }) { st, obs -> rapido(st, obs).also { if (it == null) escolhendo = null } }
+    }
+}
+
+/** Etapas Recebido → Em trabalho → Pronto → Entregue, com a atual destacada (como o cliente vê). */
+@Composable
+private fun LinhaEtapas(atual: Int) {
+    val nomes = listOf("Recebido", "Em trabalho", "Pronto", "Entregue")
+    val cores = listOf(GrupoAndamento.Aguardando.pasta, GrupoAndamento.Trabalhando.pasta, GrupoAndamento.Saida.pasta, Color(0xFF607D8B))
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.Top) {
+        nomes.forEachIndexed { i, nome ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(3.dp).background(if (i == 0) Color.Transparent else if (i <= atual) cores[atual] else MaterialTheme.colorScheme.outlineVariant))
+                    Box(
+                        Modifier.size(if (i == atual) 24.dp else 16.dp)
+                            .background(if (i <= atual) cores[atual] else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)),
+                    )
+                    Box(Modifier.weight(1f).height(3.dp).background(if (i == nomes.lastIndex) Color.Transparent else if (i < atual) cores[atual] else MaterialTheme.colorScheme.outlineVariant))
+                }
+                Text(
+                    nome,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (i == atual) FontWeight.Bold else FontWeight.Normal,
+                    color = if (i <= atual) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+        }
     }
 }
 
