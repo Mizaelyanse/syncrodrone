@@ -37,6 +37,9 @@ class Servidor(
     companion object {
         @Volatile private var doApp: Servidor? = null
 
+        /** Prints automáticos: usa um servidor de demonstração no lugar da nuvem. */
+        internal fun usarNosTestes(s: Servidor) { doApp = s }
+
         /** O servidor do app: dados no Supabase, com cópia criptografada no celular. Um só para o app inteiro. */
         fun doApp(context: Context): Servidor = doApp ?: synchronized(this) {
             doApp ?: run {

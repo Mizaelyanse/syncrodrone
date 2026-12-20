@@ -21,7 +21,10 @@ object Atualizacao {
     class Nova(val codigo: Int, val titulo: String, val novidades: String, val url: String)
 
     /** A versão publicada, se for mais nova que a instalada. Rede: chamar fora da tela. */
-    fun verificar(instalada: Int): Nova? = runCatching {
+    /** Prints automáticos: finge uma versão nova sem ir à internet. */
+    internal var simulada: Nova? = null
+
+    fun verificar(instalada: Int): Nova? = simulada ?: runCatching {
         val c = (URL(ULTIMA).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000; readTimeout = 15_000
             setRequestProperty("Accept", "application/vnd.github+json")

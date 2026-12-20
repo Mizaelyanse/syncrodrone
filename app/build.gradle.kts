@@ -45,6 +45,13 @@ android {
 
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // Prints das telas sem emulador (Robolectric desenha o app no computador)
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("prints", System.getProperty("prints") ?: "")
+            it.systemProperty("robolectric.graphicsMode", "NATIVE")
+            if (System.getProperty("prints").isNullOrEmpty()) it.exclude("**/PrintsTest*")
+        }
     }
 
     compileOptions {
@@ -70,4 +77,8 @@ dependencies {
     // Testes automáticos das regras (rodam no computador, sem celular)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    // Prints das telas (só quando pedidos: gradle -Dprints=pasta testDebugUnitTest --tests "*Prints*")
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
