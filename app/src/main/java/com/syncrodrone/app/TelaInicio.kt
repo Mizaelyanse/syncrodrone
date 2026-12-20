@@ -59,25 +59,29 @@ import androidx.compose.ui.unit.sp
 /** Azul da marca (fixo, para o topo ficar igual no modo claro e escuro). */
 val AzulMarca = Color(0xFF1877F2)
 
-/** Topo azul com a logo e o nome SYNCRONAG (tela de login e tela inicial). */
+/** Topo azul compacto: logo e nome SYNCRONAG lado a lado (login e tela inicial). */
 @Composable
 fun CabecalhoSyncronag() {
-    Column(
+    Row(
         Modifier
             .fillMaxWidth()
             .background(AzulMarca)
             .statusBarsPadding()
-            .padding(top = 20.dp, bottom = 56.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            // embaixo sobra só o que a folha branca cobre (36 dp) + um respiro
+            .padding(top = 6.dp, bottom = 46.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Image(painterResource(R.drawable.ic_logo_desenho), contentDescription = null, modifier = Modifier.size(96.dp))
+        // o desenho tem margem própria: 56 dp de imagem dão uns 32 dp de logo
+        Image(painterResource(R.drawable.ic_logo_desenho), contentDescription = null, modifier = Modifier.size(56.dp))
         Text(
             "SYNCRONAG",
             color = Color.White,
-            fontSize = 30.sp,
+            fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold,
             letterSpacing = 2.sp,
         )
+        Spacer(Modifier.width(12.dp)) // compensa a margem do desenho e centraliza o conjunto
     }
 }
 
