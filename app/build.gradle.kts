@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.syncrodrone.app"
+    namespace = "com.syncronag.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.syncrodrone.app"
+        applicationId = "com.syncronag.app"
         minSdk = 26
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()

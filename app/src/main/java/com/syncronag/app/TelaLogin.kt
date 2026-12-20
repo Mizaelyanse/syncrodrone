@@ -1,0 +1,170 @@
+package com.syncronag.app
+
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
+    var empresa by rememberSaveable { mutableStateOf("") }
+    var usuario by rememberSaveable { mutableStateOf("") }
+    var senha by rememberSaveable { mutableStateOf("") }
+    var mostrarSenha by rememberSaveable { mutableStateOf(false) }
+    var erro by rememberSaveable { mutableStateOf<String?>(null) }
+    var carregando by rememberSaveable { mutableStateOf(false) }
+    val escopo = rememberCoroutineScope()
+
+    fun enviar() {
+        erro = null
+        escopo.launch {
+            carregando = true
+            try {
+                val sessao = withContext(Dispatchers.IO) { servidor.entrar(empresa, usuario, senha) }
+                entrou(sessao)
+            } catch (x: ErroServidor) {
+                erro = x.message
+            } finally {
+                carregando = false
+            }
+        }
+    }
+
+    val oculta = if (mostrarSenha) VisualTransformation.None else PasswordVisualTransformation()
+
+    var vendoPolitica by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding(),
+        ) {
+            CabecalhoSyncronag()
+            FolhaBranca {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                "Entre com os dados que a SYNCRONAG enviou para a sua oficina",
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = empresa,
+                onValueChange = { empresa = it },
+                label = { Text("Empresa") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = usuario,
+                onValueChange = { usuario = it },
+                label = { Text("Usuário") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Next,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = senha,
+                onValueChange = { senha = it },
+                label = { Text("Senha") },
+                singleLine = true,
+                visualTransformation = oculta,
+                trailingIcon = {
+                    TextButton(onClick = { mostrarSenha = !mostrarSenha }) {
+                        Text(if (mostrarSenha) "Ocultar" else "Mostrar")
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { enviar() }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            erro?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+
+            Button(
+                onClick = { enviar() },
+                enabled = !carregando,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) {
+                if (carregando) {
+                    CircularProgressIndicator(
+                        Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Entrar")
+                }
+            }
+            Text(
+                "O acesso é fornecido pela SYNCRONAG. Esqueceu a senha? " +
+                    "Fale com o administrador da sua empresa.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            }
+            }
+        }
+        BotaoPrivacidade { vendoPolitica = true }
+    }
+    if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
+}

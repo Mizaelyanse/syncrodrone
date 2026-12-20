@@ -1,0 +1,296 @@
+package com.syncronag.app
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * Armazenamento ligado ao servidor (Supabase).
+ *
+ * As regras do app continuam lendo e gravando como antes; aqui:
+ *  - a leitura vem da cópia local (criptografada), que é instantânea e funciona sem internet;
+ *  - cada gravação vira operações para o servidor numa FILA que é enviada em segundo plano
+ *    (sem internet, a fila espera e é enviada quando a conexão voltar);
+ *  - [baixar] traz do servidor o que os outros celulares fizeram.
+ */
+class ArmazenamentoNuvem(
+    private val local: Armazenamento,
+    private val remoto: Remoto,
+    private val enviarEm: Executor = Executors.newSingleThreadExecutor(),
+) : Armazenamento {
+
+    /** Chamado (fora da tela) quando o envio terminou com erro definitivo de uma operação. */
+    var aoRecusar: (String) -> Unit = {}
+
+    override fun texto(chave: String) = local.texto(chave)
+    override fun inteiro(chave: String, padrao: Int) = local.inteiro(chave, padrao)
+    override fun conjunto(chave: String) = local.conjunto(chave)
+    override fun limpar() = synchronized(this) { local.limpar() }
+
+    override fun gravar(vararg pares: Pair<String, Any?>) {
+        synchronized(this) {
+            val ops = JSONArray()
+            pares.forEach { (k, v) ->
+                if (v == null || v is String) Sincronia.operacoes(k, local.texto(k), v as String?).forEach { ops.put(it) }
+            }
+            local.gravar(*pares)
+            if (ops.length() > 0) {
+                val fila = fila()
+                for (i in 0 until ops.length()) fila.put(ops.get(i))
+                local.gravar(K_FILA to fila.toString())
+            }
+        }
+        enviarEm.execute { runCatching { enviar() } }
+    }
+
+    fun pendentes(): Int = fila().length()
+
+    private fun fila() = JSONArray(local.texto(K_FILA) ?: "[]")
+
+    /**
+     * Envia a fila na ordem. Para no primeiro problema de conexão (tenta de novo depois).
+     * Se o servidor RECUSAR uma operação (regra de segurança), ela sai da fila para não travar as outras.
+     * Devolve true se a fila ficou vazia.
+     */
+    @Synchronized
+    fun enviar(): Boolean {
+        while (true) {
+            val fila = fila()
+            if (fila.length() == 0) return true
+            val op = fila.getJSONObject(0)
+            try {
+                executar(op)
+            } catch (e: SemConexao) {
+                return false
+            } catch (e: ErroServidor) {
+                aoRecusar("${op.optString("tabela")}: ${e.message}")
+            }
+            fila.remove(0)
+            local.gravar(K_FILA to fila.toString())
+        }
+    }
+
+    private fun executar(op: JSONObject) {
+        val tabela = op.getString("tabela")
+        when (op.getString("tipo")) {
+            "insert" -> remoto.gravar(tabela, JSONArray().put(op.getJSONObject("linha")))
+            "patch" -> remoto.atualizar(tabela, op.getString("filtro"), op.getJSONObject("linha"))
+        }
+    }
+
+    /**
+     * Traz tudo o que a pessoa logada pode ver e substitui a cópia local.
+     * Antes, envia o que está na fila (senão a cópia local perderia o que ainda não subiu).
+     * Devolve false se não deu para falar com o servidor.
+     */
+    @Synchronized
+    fun baixar(empresa: String): Boolean {
+        if (!enviar()) return false
+        val novos = try {
+            Sincronia.paraLocal(empresa) { tabela -> remoto.ler(tabela) }
+        } catch (e: SemConexao) {
+            return false
+        }
+        // Direto na cópia local: o que veio do servidor não volta para a fila
+        local.gravar(*novos.toList().toTypedArray())
+        return true
+    }
+
+    private companion object {
+        const val K_FILA = "__fila_nuvem"
+    }
+}
+
+/** Tradução entre o formato do app (chaves com JSON) e as tabelas do servidor. */
+internal object Sincronia {
+
+    private fun op(tipo: String, tabela: String, linha: JSONObject, conflito: String? = null, filtro: String? = null) =
+        JSONObject().put("tipo", tipo).put("tabela", tabela).put("linha", linha)
+            .apply { conflito?.let { put("conflito", it) }; filtro?.let { put("filtro", it) } }
+
+    /** Identificadores de unidade/estoque precisam ser UUID no servidor. */
+    private fun uuidOuNulo(t: String): Any = runCatching { UUID.fromString(t).toString() }.getOrNull() ?: JSONObject.NULL
+
+    /** Elementos novos ou alterados de uma lista JSON, identificados por [chave]. */
+    private fun mudados(antigo: String?, novo: String?, chave: (JSONObject) -> String): List<JSONObject> {
+        val velhos = HashMap<String, String>()
+        JSONArray(antigo ?: "[]").let { a -> for (i in 0 until a.length()) a.getJSONObject(i).let { velhos[chave(it)] = it.toString() } }
+        val n = JSONArray(novo ?: "[]")
+        return (0 until n.length()).map { n.getJSONObject(it) }.filter { velhos[chave(it)] != it.toString() }
+    }
+
+    /** Novos (criar) e alterados (mudar só o que existe): o banco trata os dois com regras diferentes. */
+    private fun mudadosComEstado(antigo: String?, novo: String?, chave: (JSONObject) -> String): List<Pair<JSONObject, Boolean>> {
+        val existentes = JSONArray(antigo ?: "[]").let { a -> (0 until a.length()).map { chave(a.getJSONObject(it)) }.toSet() }
+        return mudados(antigo, novo, chave).map { it to (chave(it) in existentes) }
+    }
+
+    /** Linha nova -> insert; linha existente -> patch pelo filtro (sem os campos de identificação). */
+    private fun criarOuMudar(tabela: String, linha: JSONObject, existia: Boolean, filtro: String, fixos: List<String>): JSONObject =
+        if (!existia) op("insert", tabela, linha)
+        else op("patch", tabela, JSONObject(linha.toString()).apply { fixos.forEach { remove(it) } }, filtro = filtro)
+
+    /** Entradas novas ou alteradas de um objeto JSON (mapa). */
+    private fun mudadosMapa(antigo: String?, novo: String?): List<Pair<String, Any>> {
+        val a = JSONObject(antigo ?: "{}")
+        val n = JSONObject(novo ?: "{}")
+        return n.keys().asSequence().filter { k -> a.opt(k)?.toString() != n.get(k).toString() }.map { it to n.get(it) }.toList()
+    }
+
+    fun operacoes(chave: String, antigo: String?, novo: String?): List<JSONObject> {
+        if (novo == null || antigo == novo) return emptyList()
+        fun emp(prefixo: String) = chave.removePrefix(prefixo)
+        return when {
+            chave.startsWith(K_ORDENS) -> mudadosComEstado(antigo, novo) { it.optInt("numero").toString() }.map { (o, existia) ->
+                val e = emp(K_ORDENS)
+                criarOuMudar("ordens", JSONObject().put("empresa", e).put("numero", o.getInt("numero"))
+                    .put("status", o.optString("status")).put("unidade", uuidOuNulo(o.optString("unidadeId")))
+                    .put("serie", o.optString("serie")).put("cliente", o.optString("cliente")).put("dados", o),
+                    existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))
+            }
+            chave.startsWith(K_UNIDADES) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (u, existia) ->
+                criarOuMudar("unidades", JSONObject().put("id", u.getString("id")).put("empresa", emp(K_UNIDADES)).put("nome", u.getString("nome")),
+                    existia, "id=eq.${u.getString("id")}", listOf("id", "empresa"))
+            }
+            // Perfis: só alterações (criar login é pela função do servidor); login/senha não passam por aqui
+            chave.startsWith(K_USUARIOS) -> {
+                val existentes = JSONArray(antigo ?: "[]").let { a -> (0 until a.length()).map { a.getJSONObject(it).optString("id") }.toSet() }
+                mudados(antigo, novo) { it.optString("id") }.filter { it.optString("id") in existentes }.map { u ->
+                    op("patch", "perfis", JSONObject().put("nome", u.getString("nome")).put("ativo", u.optBoolean("ativo", true))
+                        .put("unidade", uuidOuNulo(u.optString("unidade"))).put("falhas", u.optInt("falhas"))
+                        .put("espera_ate", u.optLong("esperaAte")).put("travado", u.optBoolean("travado"))
+                        .put("excluido", u.optBoolean("excluido")), filtro = "id=eq.${u.getString("id")}")
+                }
+            }
+            chave.startsWith(K_ESTOQUE) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (i, existia) ->
+                criarOuMudar("estoque", JSONObject().put("id", i.getString("id")).put("empresa", emp(K_ESTOQUE))
+                    .put("unidade", i.getString("unidade")).put("nome", i.getString("nome")).put("quantidade", i.getInt("qtd"))
+                    .put("minimo", i.getInt("min")).put("custo", i.optDouble("custo", 0.0)).put("preco", i.optDouble("preco", 0.0)),
+                    existia, "id=eq.${i.getString("id")}", listOf("id", "empresa"))
+            }
+            chave.startsWith(K_MOVIMENTOS) -> mudados(antigo, novo) { it.optString("id") }.map { m ->
+                op("insert", "movimentos", JSONObject().put("id", m.getString("id")).put("empresa", emp(K_MOVIMENTOS))
+                    .put("item", m.getString("item")).put("nome", m.getString("nome")).put("unidade", m.getString("unidade"))
+                    .put("tipo", m.getString("tipo")).put("qtd", m.getInt("qtd")).put("saldo", m.getInt("saldo"))
+                    .put("obs", m.optString("obs")).put("por", m.getString("por")).put("em", m.getLong("em")).put("os", m.optInt("os")))
+            }
+            chave.startsWith(K_AVISOS) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (a, existia) ->
+                if (!existia) op("insert", "avisos", JSONObject().put("id", a.getString("id")).put("empresa", emp(K_AVISOS)).put("numero", a.optInt("numero"))
+                    .put("titulo", a.getString("titulo")).put("texto", a.getString("texto")).put("em", a.getLong("em"))
+                    .put("notificado", a.optBoolean("notificado")).put("lido", a.optBoolean("lido")))
+                else op("patch", "avisos", JSONObject().put("notificado", a.optBoolean("notificado")).put("lido", a.optBoolean("lido")),
+                    filtro = "id=eq.${a.getString("id")}")
+            }
+            // Auditoria: só linhas novas (quem fez e quando o próprio servidor confere)
+            chave.startsWith(K_AUDITORIA) -> mudados(antigo, novo) { it.toString() }.map { r ->
+                op("insert", "auditoria", JSONObject().put("empresa", emp(K_AUDITORIA)).put("acao", r.getString("acao")).put("os", r.optInt("os")))
+            }
+            chave.startsWith(K_REGRAS) -> listOf(config(emp(K_REGRAS), "regras", novo, antigo != null))
+            chave.startsWith(K_VALOR_HORA) -> listOf(config(emp(K_VALOR_HORA), "valor_hora", novo, antigo != null))
+            chave.startsWith(K_PLUGINS) -> {
+                val e = emp(K_PLUGINS)
+                val antes = JSONObject(antigo ?: "{}")
+                mudadosMapa(antigo, novo).map { (plugin, st) ->
+                    criarOuMudar("plugins", JSONObject().put("empresa", e).put("plugin", plugin).put("status", st.toString()),
+                        antes.has(plugin), "empresa=eq.$e&plugin=eq.$plugin", listOf("empresa", "plugin"))
+                }
+            }
+            chave == K_EMPRESAS -> mudadosMapa(antigo, novo).map { (codigo, e) ->
+                val o = e as JSONObject
+                op("patch", "empresas", JSONObject().put("nome", o.getString("nome")).put("ativa", o.optBoolean("ativa", true)), filtro = "codigo=eq.$codigo")
+            }
+            chave == K_PEDIDOS -> mudadosComEstado(antigo, novo) { idPedido(it) }.map { (p, existia) ->
+                criarOuMudar("pedidos_plugin", JSONObject().put("id", idPedido(p)).put("empresa", p.getString("empresa"))
+                    .put("empresa_nome", p.getString("empresaNome")).put("plugin", p.getString("plugin")).put("status", p.getString("status"))
+                    .put("pedido_por", p.getString("pedidoPor")).put("em", p.getLong("em"))
+                    .put("respondido_por", p.optString("respondidoPor")).put("respondido_em", p.optLong("respondidoEm")),
+                    existia, "id=eq.${idPedido(p)}", listOf("id", "empresa", "empresa_nome", "plugin", "pedido_por", "em"))
+            }
+            chave == K_EXCLUSOES -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (p, existia) ->
+                criarOuMudar("pedidos_exclusao", JSONObject().put("id", p.getString("id")).put("empresa", p.getString("empresa"))
+                    .put("empresa_nome", p.getString("empresaNome")).put("usuario", p.getString("usuario")).put("nome", p.getString("nome"))
+                    .put("contato", p.getString("contato")).put("motivo", p.optString("motivo")).put("em", p.getLong("em"))
+                    .put("concluido_em", p.optLong("concluidoEm")).put("concluido_por", p.optString("concluidoPor")),
+                    existia, "id=eq.${p.getString("id")}", listOf("id", "empresa", "empresa_nome", "usuario", "nome", "em"))
+            }
+            else -> emptyList() // sessão, contadores locais, controles do app
+        }
+    }
+
+    private fun config(empresa: String, chave: String, valor: String, existia: Boolean) =
+        criarOuMudar("config", JSONObject().put("empresa", empresa).put("chave", chave).put("valor", JSONObject(valor)),
+            existia, "empresa=eq.$empresa&chave=eq.$chave", listOf("empresa", "chave"))
+
+    /** O pedido de plugin não tem id no app: o mesmo pedido gera sempre o mesmo id. */
+    private fun idPedido(p: JSONObject) =
+        UUID.nameUUIDFromBytes("${p.optString("empresa")}|${p.optString("plugin")}|${p.optLong("em")}".toByteArray()).toString()
+
+    /**
+     * Lê as tabelas (via [ler]) e monta as chaves locais. As chaves da própria [empresa]
+     * sempre são escritas (mesmo vazias), para não sobrar nada antigo na cópia local.
+     */
+    fun paraLocal(empresa: String, ler: (String) -> JSONArray): Map<String, String> {
+        val r = LinkedHashMap<String, String>()
+        fun linhas(t: String) = ler(t).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+        fun porEmpresa(prefixo: String, lista: List<JSONObject>, conv: (JSONObject) -> Any) {
+            val grupos = lista.groupBy { it.getString("empresa") }.toMutableMap()
+            grupos.putIfAbsent(empresa, emptyList())
+            grupos.forEach { (e, l) -> r[prefixo + e] = JSONArray(l.map(conv)).toString() }
+        }
+        fun texto(o: JSONObject, k: String) = if (o.isNull(k)) "" else o.optString(k)
+
+        r[K_EMPRESAS] = JSONObject().apply {
+            linhas("empresas").forEach { put(it.getString("codigo"), JSONObject().put("nome", it.getString("nome")).put("ativa", it.optBoolean("ativa", true))) }
+        }.toString()
+        porEmpresa(K_UNIDADES, linhas("unidades")) { JSONObject().put("id", it.getString("id")).put("nome", it.getString("nome")) }
+        porEmpresa(K_USUARIOS, linhas("perfis")) {
+            JSONObject().put("id", it.getString("id")).put("login", it.getString("login")).put("nome", it.getString("nome"))
+                .put("papel", it.getString("papel")).put("ativo", it.optBoolean("ativo", true)).put("sal", "").put("hash", "")
+                .put("unidade", texto(it, "unidade")).put("falhas", it.optInt("falhas")).put("esperaAte", it.optLong("espera_ate"))
+                .put("travado", it.optBoolean("travado")).put("excluido", it.optBoolean("excluido"))
+        }
+        porEmpresa(K_ORDENS, linhas("ordens").sortedBy { it.optInt("numero") }) { it.getJSONObject("dados") }
+        porEmpresa(K_ESTOQUE, linhas("estoque")) {
+            JSONObject().put("id", it.getString("id")).put("unidade", it.getString("unidade")).put("nome", it.getString("nome"))
+                .put("qtd", it.getInt("quantidade")).put("min", it.getInt("minimo")).put("custo", it.optDouble("custo", 0.0)).put("preco", it.optDouble("preco", 0.0))
+        }
+        porEmpresa(K_MOVIMENTOS, linhas("movimentos").sortedBy { it.optLong("em") }) {
+            JSONObject().put("id", it.getString("id")).put("item", it.getString("item")).put("nome", it.getString("nome"))
+                .put("unidade", it.getString("unidade")).put("tipo", it.getString("tipo")).put("qtd", it.getInt("qtd"))
+                .put("saldo", it.getInt("saldo")).put("obs", it.optString("obs")).put("por", it.getString("por"))
+                .put("em", it.getLong("em")).put("os", it.optInt("os"))
+        }
+        porEmpresa(K_AVISOS, linhas("avisos").sortedBy { it.optLong("em") }) {
+            JSONObject().put("id", it.getString("id")).put("numero", it.optInt("numero")).put("titulo", it.getString("titulo"))
+                .put("texto", it.getString("texto")).put("em", it.getLong("em")).put("notificado", it.optBoolean("notificado"))
+                .put("lido", it.optBoolean("lido"))
+        }
+        porEmpresa(K_AUDITORIA, linhas("auditoria").sortedBy { it.optLong("em") }) {
+            JSONObject().put("em", it.optLong("em")).put("por", it.optString("por_nome")).put("papel", it.optString("papel"))
+                .put("acao", it.getString("acao")).put("os", it.optInt("os"))
+        }
+        linhas("config").forEach {
+            when (it.getString("chave")) {
+                "regras" -> r[K_REGRAS + it.getString("empresa")] = it.getJSONObject("valor").toString()
+                "valor_hora" -> r[K_VALOR_HORA + it.getString("empresa")] = it.getJSONObject("valor").toString()
+            }
+        }
+        val plugins = HashMap<String, JSONObject>().apply { put(empresa, JSONObject()) }
+        linhas("plugins").forEach { plugins.getOrPut(it.getString("empresa")) { JSONObject() }.put(it.getString("plugin"), it.getString("status")) }
+        plugins.forEach { (e, o) -> r[K_PLUGINS + e] = o.toString() }
+        r[K_PEDIDOS] = JSONArray(linhas("pedidos_plugin").map {
+            JSONObject().put("empresa", it.getString("empresa")).put("empresaNome", it.getString("empresa_nome")).put("plugin", it.getString("plugin"))
+                .put("status", it.getString("status")).put("pedidoPor", it.getString("pedido_por")).put("em", it.getLong("em"))
+                .put("respondidoPor", it.optString("respondido_por")).put("respondidoEm", it.optLong("respondido_em"))
+        }).toString()
+        r[K_EXCLUSOES] = JSONArray(linhas("pedidos_exclusao").map {
+            JSONObject().put("id", it.getString("id")).put("empresa", it.getString("empresa")).put("empresaNome", it.getString("empresa_nome"))
+                .put("usuario", it.getString("usuario")).put("nome", it.getString("nome")).put("contato", it.getString("contato"))
+                .put("motivo", it.optString("motivo")).put("em", it.getLong("em")).put("concluidoEm", it.optLong("concluido_em"))
+                .put("concluidoPor", it.optString("concluido_por"))
+        }).toString()
+        return r
+    }
+}

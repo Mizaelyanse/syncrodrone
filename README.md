@@ -18,7 +18,7 @@ vendo só os próprios dados.
 - **Plugins** liberados pela SYNCRONAG: *Estoque e Financeiro* (estoque por unidade, orçamento com
   aprovação do cliente, cobrança e aba Financeiro). Em breve: acompanhamento do cliente, clientes e frota, garantia.
 
-## Organização do código (`app/src/main/java/com/syncrodrone/app`)
+## Organização do código (`app/src/main/java/com/syncronag/app`)
 
 | Parte | Arquivos | O que tem |
 |---|---|---|

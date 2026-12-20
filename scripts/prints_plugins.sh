@@ -3,7 +3,7 @@
 # Uso: bash scripts/prints_plugins.sh caminho/app-debug.apk pasta_dos_prints
 APK="$1"
 OUT="$2"
-PKG=com.syncrodrone.app
+PKG=com.syncronag.app
 DIR="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 n=0

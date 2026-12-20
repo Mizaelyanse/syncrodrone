@@ -12,7 +12,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@style/Tema.SyncroDrone.Abertura">
+        android:theme="@style/Tema.Syncronag.Abertura">
         <activity
             android:name=".MainActivity"
             android:exported="true"
