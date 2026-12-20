@@ -1,6 +1,11 @@
 package com.syncrodrone.app
 
 import android.Manifest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -76,6 +81,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     // Guarda o que foi digitado numa tela enquanto se vai a outra
     val estados = rememberSaveableStateHolder()
 
+    val escopo = rememberCoroutineScope()
     val s = sessao
     if (s == null) {
         TelaLogin(servidor) {
@@ -85,16 +91,40 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
         return
     }
 
-    // Suporte SYNCRONAG: só a tela de pedidos de plugins (prévia do nosso painel)
+    // ---------- Sincronia com o servidor: ao entrar, ao voltar ao app e a cada minuto ----------
+    var versaoDados by remember { mutableIntStateOf(0) }
+    var semInternet by remember { mutableStateOf(false) }
+    LaunchedEffect(s.usuarioId, retomadas) {
+        while (true) {
+            val ok = withContext(Dispatchers.IO) { runCatching { servidor.atualizarDaNuvem(s) }.getOrDefault(false) }
+            semInternet = !ok
+            // Conta bloqueada/excluída no servidor: sai na hora
+            if (ok && servidor.sessaoAtual() == null) {
+                withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+                sessao = null
+                return@LaunchedEffect
+            }
+            versaoDados++
+            delay(60_000)
+        }
+    }
+    val faixaConexao = if (semInternet) {
+        val n = servidor.pendentesDeEnvio()
+        "Sem internet" + if (n > 0) ": $n alteração(ões) aguardando para enviar" else ": mostrando os dados guardados no celular"
+    } else null
+
+    // Suporte SYNCRONAG: empresas clientes, pedidos de plugins, exclusões e ADMs travados
     if (s.suporte) {
         TelaSuporte(servidor, s) {
-            servidor.sair()
-            sessao = null
+            escopo.launch {
+                withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+                sessao = null
+            }
         }
         return
     }
     var versaoPlugins by remember { mutableIntStateOf(0) }
-    val estoqueAtivo = remember(versaoPlugins, tela) { servidor.pluginAtivo(s.empresa, "estoque") }
+    val estoqueAtivo = remember(versaoPlugins, tela, versaoDados) { servidor.pluginAtivo(s.empresa, "estoque") }
 
     // ---------- Notificações do ADM ----------
     var avisosNovos by remember { mutableIntStateOf(0) }
@@ -112,7 +142,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
             pedirPermissao.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-    LaunchedEffect(s.usuarioId, retomadas, tela) { checarAvisos() }
+    LaunchedEffect(s.usuarioId, retomadas, tela, versaoDados) { checarAvisos() }
     // Pedido de avaliação na Play Store: só ADM, na tela inicial, depois de um bom uso
     LaunchedEffect(s.usuarioId, tela) {
         if (s.adm && tela == Tela.Inicio) {
@@ -137,10 +167,12 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     }
 
     fun sairDaConta() {
-        servidor.sair()
-        // Nada do que foi digitado (buscas, formulários) passa para o próximo login
-        Tela.entries.forEach { estados.removeState(it.name) }
-        sessao = null
+        escopo.launch {
+            withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+            // Nada do que foi digitado (buscas, formulários) passa para o próximo login
+            Tela.entries.forEach { estados.removeState(it.name) }
+            sessao = null
+        }
     }
 
     fun ir(destino: Tela) {
@@ -160,8 +192,9 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
             when (tela) {
                 Tela.Inicio -> TelaInicio(
                     s,
-                    pendentes = if (s.adm) servidor.ordens(s).count { it.pendente } else 0,
-                    abertas = servidor.ordens(s).filter { it.status.aberta },
+                    pendentes = if (s.adm && versaoDados >= 0) servidor.ordens(s).count { it.pendente } else 0,
+                    abertas = servidor.ordens(s).filter { it.status.aberta && versaoDados >= 0 },
+                    faixaConexao = faixaConexao,
                     avisosNovos = avisosNovos,
                     estoqueAtivo = estoqueAtivo,
                     abrir = { ir(it) },
@@ -207,12 +240,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                     trocarSenha = { atual, nova, repetir ->
                         try { servidor.trocarMinhaSenha(s, atual, nova, repetir); null } catch (e: ErroServidor) { e.message }
                     },
-                    sair = {
-                        servidor.sair()
-                        // Nada do que foi digitado (buscas, formulários) passa para o próximo login
-                        Tela.entries.forEach { estados.removeState(it.name) }
-                        sessao = null
-                    },
+                    sair = { sairDaConta() },
                 )
                 Tela.Equipe -> TelaEquipe(servidor, s, voltar)
             }

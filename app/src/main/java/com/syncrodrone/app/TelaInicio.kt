@@ -162,6 +162,7 @@ fun TelaInicio(
     estoqueAtivo: Boolean,
     abrir: (Tela) -> Unit,
     sair: () -> Unit,
+    faixaConexao: String? = null,
 ) {
     var vendoPolitica by rememberSaveable { mutableStateOf(false) }
     var maisOpcoes by rememberSaveable { mutableStateOf(false) }
@@ -198,6 +199,7 @@ fun TelaInicio(
                     }
                 }
 
+                faixaConexao?.let { Faixa(it, Color(0xFFECEFF1), Color(0xFF37474F)) {} }
                 // Avisos importantes em faixas discretas
                 if (sessao.adm && pendentes > 0) {
                     Faixa(

@@ -222,7 +222,7 @@ data class Aviso(
 )
 
 /** Erro com mensagem pronta para mostrar na tela. */
-class ErroServidor(mensagem: String) : Exception(mensagem)
+open class ErroServidor(mensagem: String) : Exception(mensagem)
 
 /** "Oficina São João" -> "oficinasaojoao": o mesmo jeito de digitar sempre acha a empresa. */
 fun normalizar(texto: String): String =

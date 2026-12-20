@@ -1,5 +1,9 @@
 package com.syncrodrone.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,10 +141,13 @@ fun Assinatura(
     /** Confere a senha: null = ok; senão, a mensagem (senha errada, aguarde, travado). */
     confere: (String) -> String?,
     cancelar: () -> Unit,
-    assinado: () -> Unit,
+    /** Depois da senha certa (pode falar com o servidor). */
+    assinado: suspend () -> Unit,
 ) {
     var senha by remember { mutableStateOf("") }
     var erro by remember { mutableStateOf<String?>(null) }
+    var conferindo by remember { mutableStateOf(false) }
+    val escopo = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = cancelar,
         title = { Text("Assinatura de ${tecnico.nome}") },
@@ -161,7 +168,17 @@ fun Assinatura(
             }
         },
         confirmButton = {
-            TextButton(onClick = { erro = confere(senha); if (erro == null) assinado() }) { Text("Assinar") }
+            TextButton(
+                enabled = !conferindo,
+                onClick = {
+                    conferindo = true
+                    escopo.launch {
+                        erro = withContext(Dispatchers.IO) { confere(senha) }
+                        if (erro == null) assinado()
+                        conferindo = false
+                    }
+                },
+            ) { Text(if (conferindo) "Conferindo…" else "Assinar") }
         },
         dismissButton = { TextButton(onClick = cancelar) { Text("Cancelar") } },
     )

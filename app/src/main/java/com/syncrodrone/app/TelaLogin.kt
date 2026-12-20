@@ -64,7 +64,7 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
         escopo.launch {
             carregando = true
             try {
-                val sessao = withContext(Dispatchers.Default) { servidor.entrar(empresa, usuario, senha) }
+                val sessao = withContext(Dispatchers.IO) { servidor.entrar(empresa, usuario, senha) }
                 entrou(sessao)
             } catch (x: ErroServidor) {
                 erro = x.message
@@ -161,41 +161,6 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            // Contas de exemplo: só no APK de teste (nunca na versão da loja)
-            if (BuildConfig.DEBUG) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    ),
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(
-                            "Modo de teste (dados só neste celular). Toque numa conta para preencher:",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        listOf(
-                            Triple("Oficina Demo", "admin", "admin123") to "Administrador",
-                            Triple("Oficina Demo", "carlos", "carlos123") to "Técnico Ribeirão Preto",
-                            Triple("Oficina Demo", "marcos", "marcos123") to "Técnico Uberaba",
-                            Triple("Outra Oficina", "admin", "outra123") to "Administrador",
-                            Triple("SYNCRONAG", "suporte", "syncro123") to "Suporte (aprova plugins)",
-                        ).forEach { (conta, perfil) ->
-                            OutlinedButton(
-                                onClick = {
-                                    empresa = conta.first; usuario = conta.second; senha = conta.third
-                                    erro = null
-                                },
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            ) {
-                                Text(
-                                    "${conta.first} · ${conta.second} · $perfil",
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             }
             }
         }

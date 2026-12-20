@@ -1,5 +1,9 @@
 package com.syncrodrone.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -242,6 +246,8 @@ fun TelaConfiguracoes(
         }
     }
     if (trocandoSenha) {
+        var trocando by remember { mutableStateOf(false) }
+        val escopoSenha = rememberCoroutineScope()
         var atual by remember { mutableStateOf("") }
         var nova by remember { mutableStateOf("") }
         var repetir by remember { mutableStateOf("") }
@@ -269,10 +275,14 @@ fun TelaConfiguracoes(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    erro = trocarSenha(atual, nova, repetir)
-                    if (erro == null) { trocandoSenha = false; avisoSenha = "Senha alterada." }
-                }) { Text("Salvar") }
+                TextButton(enabled = !trocando, onClick = {
+                    trocando = true
+                    escopoSenha.launch {
+                        erro = withContext(Dispatchers.IO) { trocarSenha(atual, nova, repetir) }
+                        trocando = false
+                        if (erro == null) { trocandoSenha = false; avisoSenha = "Senha alterada." }
+                    }
+                }) { Text(if (trocando) "Salvando…" else "Salvar") }
             },
             dismissButton = { TextButton(onClick = { trocandoSenha = false }) { Text("Cancelar") } },
         )

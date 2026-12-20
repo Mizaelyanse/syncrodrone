@@ -1,5 +1,9 @@
 package com.syncrodrone.app
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +51,8 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     var novaUnidade by rememberSaveable { mutableStateOf("") }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
     var aviso by rememberSaveable { mutableStateOf<String?>(null) }
+    var salvando by remember { mutableStateOf(false) }
+    val escopo = rememberCoroutineScope()
     var erroUnidade by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun recarregar() {
@@ -151,20 +157,24 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         erro?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp)) }
         aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
         Button(
+            enabled = !salvando,
             onClick = {
                 aviso = null
-                erro = try {
-                    servidor.criarTecnico(sessao, nome, login, senha, unidadeId)
-                    recarregar()
-                    aviso = "${nome.trim()} cadastrado. Usuário: ${normalizar(login)}"
-                    nome = ""; login = ""; senha = ""
-                    null
-                } catch (e: ErroServidor) {
-                    e.message
+                salvando = true
+                escopo.launch {
+                    erro = withContext(Dispatchers.IO) {
+                        try { servidor.criarTecnico(sessao, nome, login, senha, unidadeId); null } catch (e: ErroServidor) { e.message }
+                    }
+                    if (erro == null) {
+                        recarregar()
+                        aviso = "${nome.trim()} cadastrado. Usuário: ${normalizar(login)}"
+                        nome = ""; login = ""; senha = ""
+                    }
+                    salvando = false
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(50.dp),
-        ) { Text("Cadastrar") }
+        ) { Text(if (salvando) "Cadastrando…" else "Cadastrar") }
         Spacer(Modifier.height(24.dp))
     }
 
@@ -294,6 +304,8 @@ private fun EditarTecnico(
     var ativo by remember { mutableStateOf(u.ativo) }
     var unidadeId by remember { mutableStateOf(u.unidadeId) }
     var erro by remember { mutableStateOf<String?>(null) }
+    var salvandoEd by remember { mutableStateOf(false) }
+    val escopoEd = rememberCoroutineScope()
 
     AlertDialog(
         onDismissRequest = fechar,
@@ -317,13 +329,16 @@ private fun EditarTecnico(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                erro = try {
-                    salvar(nome, login, senha, ativo, unidadeId); fechar(); null
-                } catch (e: ErroServidor) {
-                    e.message
+            TextButton(enabled = !salvandoEd, onClick = {
+                salvandoEd = true
+                escopoEd.launch {
+                    erro = withContext(Dispatchers.IO) {
+                        try { salvar(nome, login, senha, ativo, unidadeId); null } catch (e: ErroServidor) { e.message }
+                    }
+                    salvandoEd = false
+                    if (erro == null) fechar()
                 }
-            }) { Text("Salvar") }
+            }) { Text(if (salvandoEd) "Salvando…" else "Salvar") }
         },
         dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } },
     )

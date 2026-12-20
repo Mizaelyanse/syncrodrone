@@ -20,18 +20,19 @@ interface Armazenamento {
  * Textos e listas ficam ilegíveis fora do app; números simples (contadores) não são dados pessoais.
  * O que já estava gravado sem criptografia é convertido na primeira abertura.
  */
-class ArmazenamentoCelular(context: Context) : Armazenamento {
-    private val prefs = context.getSharedPreferences("servidor_teste", Context.MODE_PRIVATE)
+class ArmazenamentoCelular(context: Context, nome: String = "servidor_teste") : Armazenamento {
+    private val prefs = context.getSharedPreferences(nome, Context.MODE_PRIVATE)
 
-    // Decifrar custa: guarda o que já foi lido (o mesmo para o app inteiro)
+    // Decifrar custa: guarda o que já foi lido (uma memória por arquivo, a mesma para o app inteiro)
     private companion object {
-        val memoria = HashMap<String, Any?>()
-        var convertido = false
+        val memorias = HashMap<String, HashMap<String, Any?>>()
+        val convertidos = HashSet<String>()
     }
+    private val memoria = synchronized(memorias) { memorias.getOrPut(nome) { HashMap() } }
 
     init {
         synchronized(memoria) {
-            if (!convertido && prefs.getInt("cripto_v", 0) < 1) {
+            if (nome !in convertidos && prefs.getInt("cripto_v", 0) < 1) {
                 val e = prefs.edit()
                 prefs.all.forEach { (k, v) ->
                     when (v) {
@@ -44,7 +45,7 @@ class ArmazenamentoCelular(context: Context) : Armazenamento {
                 Fotos.criptografarAntigas(context)
                 prefs.edit().putInt("cripto_v", 1).commit()
             }
-            convertido = true
+            convertidos += nome
         }
     }
 

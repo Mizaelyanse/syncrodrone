@@ -6,6 +6,10 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const URL = Deno.env.get("SUPABASE_URL")!;
 const SECRETA = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const admin = createClient(URL, SECRETA, { auth: { persistSession: false } });
+const PUBLICA = Deno.env.get("SUPABASE_ANON_KEY")!;
+
+// Limite de tentativas (igual ao app): 4 erros -> espera 1 min; mais 2 -> travado
+const ANTES_DA_ESPERA = 4, DEPOIS_DA_ESPERA = 2, ESPERA_MS = 60_000;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -27,6 +31,40 @@ function validaPessoa(nome: string, login: string, senha: string) {
   if ((login ?? "").length < 3) return "O usuário precisa ter pelo menos 3 letras (sem espaço).";
   if ((senha ?? "").length < 6) return "A senha precisa ter pelo menos 6 caracteres.";
   return null;
+}
+
+/** Confere a senha de um perfil contando as tentativas. erro = null se ok. */
+async function conferirSenha(perfil: any, senha: string): Promise<{ erro: string | null; sessao?: any }> {
+  const agora = Date.now();
+  const travado = perfil.papel === "ADM"
+    ? "Acesso travado por excesso de tentativas. Fale com o suporte SYNCRONAG."
+    : "Acesso travado por excesso de tentativas. Peça ao administrador para destravar.";
+  if (perfil.travado) return { erro: travado };
+  if (perfil.espera_ate > agora) {
+    return { erro: `Muitas tentativas. Aguarde ${Math.ceil((perfil.espera_ate - agora) / 1000)} s e tente de novo.` };
+  }
+  const cliente = createClient(URL, PUBLICA, { auth: { persistSession: false } });
+  const { data, error } = await cliente.auth.signInWithPassword({ email: emailDe(perfil.empresa, perfil.login), password: senha ?? "" });
+  if (!error && data.session) {
+    if (perfil.falhas > 0) await admin.from("perfis").update({ falhas: 0, espera_ate: 0 }).eq("id", perfil.id);
+    return { erro: null, sessao: data.session };
+  }
+  const falhas = perfil.falhas + 1;
+  const mudar: any = { falhas };
+  let msg = "Senha incorreta.";
+  if (falhas === ANTES_DA_ESPERA) { mudar.espera_ate = agora + ESPERA_MS; msg = "Senha incorreta. Aguarde 1 minuto: depois restam 2 tentativas."; }
+  if (falhas >= ANTES_DA_ESPERA + DEPOIS_DA_ESPERA) { mudar.travado = true; msg = travado; }
+  await admin.from("perfis").update(mudar).eq("id", perfil.id);
+  return { erro: msg };
+}
+
+/** Empresa pelo código ou pelo nome (sem acento; maiúscula tanto faz). */
+async function acharEmpresa(digitada: string) {
+  const codigo = normalizar(digitada);
+  const { data: porCodigo } = await admin.from("empresas").select("*").eq("codigo", codigo).maybeSingle();
+  if (porCodigo) return porCodigo;
+  const { data: todas } = await admin.from("empresas").select("*");
+  return (todas ?? []).find((e: any) => normalizar(e.nome) === codigo) ?? null;
 }
 
 async function auditar(empresa: string, por: { nome: string; papel: string }, acao: string) {
@@ -56,16 +94,69 @@ async function criarLogin(empresa: string, login: string, nome: string, senha: s
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
+    const p = await req.json();
+
+    // ENTRAR no app (não precisa estar logado): empresa + usuário + senha, com limite de tentativas
+    if (p.acao === "entrar") {
+      const emp = await acharEmpresa(p.empresa ?? "");
+      if (!emp) return erro("Empresa não encontrada.");
+      const { data: perfil } = await admin.from("perfis").select("*").eq("empresa", emp.codigo).eq("login", normalizar(p.login)).maybeSingle();
+      if (!perfil || perfil.excluido) return erro("Usuário ou senha incorretos.");
+      const r = await conferirSenha(perfil, p.senha);
+      if (r.erro) return erro(r.erro);
+      if (!emp.ativa) return erro("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.");
+      if (!perfil.ativo) return erro("Usuário bloqueado. Fale com o administrador da empresa.");
+      const papel = perfil.papel === "ADM" ? "Administrador" : perfil.papel === "SUPORTE" ? "Suporte SYNCRONAG" : "Técnico";
+      await admin.from("auditoria").insert({ empresa: emp.codigo, por_id: perfil.id, por_nome: perfil.nome, papel, acao: "Entrou no app" });
+      return resposta({ ok: true, sessao: r.sessao, perfil, empresa: emp });
+    }
+
     // Quem está chamando (pelo token do login no app)
     const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
     const { data: quem } = await admin.auth.getUser(token);
     if (!quem?.user) return erro("Entre no app para fazer isso.", 401);
     const { data: eu } = await admin.from("perfis").select("*").eq("id", quem.user.id).maybeSingle();
     if (!eu || !eu.ativo || eu.excluido || eu.travado) return erro("Sem acesso.", 403);
-    const autor = { nome: eu.nome, papel: eu.papel === "SUPORTE" ? "Suporte SYNCRONAG" : "Administrador" };
+    const autor = { nome: eu.nome, papel: eu.papel === "SUPORTE" ? "Suporte SYNCRONAG" : eu.papel === "ADM" ? "Administrador" : "Técnico" };
 
-    const p = await req.json();
     switch (p.acao) {
+      // Assinatura da OS: a senha de quem assina (mesma empresa), com o mesmo limite de tentativas
+      case "conferir_senha": {
+        const { data: alvo } = await admin.from("perfis").select("*").eq("id", p.usuario ?? "").maybeSingle();
+        if (!alvo || alvo.empresa !== eu.empresa || !alvo.ativo || alvo.excluido) return erro("Técnico não encontrado ou bloqueado.");
+        const r = await conferirSenha(alvo, p.senha);
+        return r.erro ? erro(r.erro) : resposta({ ok: true });
+      }
+
+      // Qualquer pessoa troca a própria senha confirmando a atual
+      case "trocar_minha_senha": {
+        if ((p.nova ?? "").length < 6) return erro("A senha precisa ter pelo menos 6 caracteres.");
+        if (p.nova === p.atual) return erro("A nova senha precisa ser diferente da atual.");
+        const r = await conferirSenha(eu, p.atual);
+        if (r.erro) return erro(r.erro === "Senha incorreta." ? "Senha atual incorreta." : r.erro);
+        const { error } = await admin.auth.admin.updateUserById(eu.id, { password: p.nova });
+        if (error) return erro("Não foi possível trocar a senha: " + error.message);
+        await auditar(eu.empresa, autor, "Trocou a própria senha");
+        return resposta({ ok: true });
+      }
+
+      // ADM muda o usuário (login) de um técnico da empresa
+      case "alterar_login": {
+        const { data: alvo } = await admin.from("perfis").select("*").eq("id", p.usuario ?? "").maybeSingle();
+        if (!alvo) return erro("Usuário não encontrado.");
+        const pode = eu.papel === "SUPORTE" || (eu.papel === "ADM" && alvo.empresa === eu.empresa && alvo.papel === "TECNICO");
+        if (!pode) return erro("Sem permissão.", 403);
+        const login = normalizar(p.login);
+        if (login.length < 3) return erro("O usuário precisa ter pelo menos 3 letras (sem espaço).");
+        const { data: ja } = await admin.from("perfis").select("id").eq("empresa", alvo.empresa).eq("login", login).maybeSingle();
+        if (ja && ja.id !== alvo.id) return erro("Esse usuário já existe na empresa.");
+        const { error } = await admin.auth.admin.updateUserById(alvo.id, { email: emailDe(alvo.empresa, login) });
+        if (error) return erro("Não foi possível mudar o usuário: " + error.message);
+        await admin.from("perfis").update({ login }).eq("id", alvo.id);
+        await auditar(alvo.empresa, autor, `Mudou o usuário de ${alvo.nome} para ${login}`);
+        return resposta({ ok: true });
+      }
+
       // SUPORTE: nova empresa cliente + o login do ADM dela + a primeira unidade
       case "criar_empresa": {
         if (eu.papel !== "SUPORTE") return erro("Só o suporte SYNCRONAG cria empresas.", 403);

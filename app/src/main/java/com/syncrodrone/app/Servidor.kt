@@ -22,6 +22,8 @@ class Servidor(
     internal val dados: Armazenamento,
     /** Modo de teste: cria os dados de exemplo (null = começa vazio, usado nos testes). */
     semearExemplos: (Servidor.() -> Unit)? = null,
+    /** Servidor na nuvem (Supabase). Null = tudo só no celular (testes automáticos). */
+    internal val remoto: Remoto? = null,
 ) {
     init {
         // Quando a estrutura dos dados muda, os dados de exemplo são recriados
@@ -33,10 +35,15 @@ class Servidor(
     }
 
     companion object {
-        /** Servidor do app no celular (modo de teste), com os dados de exemplo. */
-        fun doApp(context: Context): Servidor {
-            val ctx = context.applicationContext
-            return Servidor(ArmazenamentoCelular(ctx)) { semear(ctx) }
+        @Volatile private var doApp: Servidor? = null
+
+        /** O servidor do app: dados no Supabase, com cópia criptografada no celular. Um só para o app inteiro. */
+        fun doApp(context: Context): Servidor = doApp ?: synchronized(this) {
+            doApp ?: run {
+                val ctx = context.applicationContext
+                val remoto = NuvemSupabase(ctx)
+                Servidor(ArmazenamentoNuvem(ArmazenamentoCelular(ctx, "nuvem_cache"), remoto), null, remoto).also { doApp = it }
+            }
         }
     }
 }
@@ -55,6 +62,7 @@ fun Servidor.sessaoAtual(): Sessao? {
 fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: String): Sessao {
     if (empresaDigitada.isBlank() || loginDigitado.isBlank() || senha.isEmpty())
         throw ErroServidor("Preencha empresa, usuário e senha.")
+    remoto?.let { return entrarNaNuvem(it, empresaDigitada, loginDigitado, senha) }
     val empresa = empresaPorNomeOuCodigo(empresaDigitada)
         ?: throw ErroServidor("Empresa não encontrada.")
     val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) && !it.excluido }
@@ -72,6 +80,13 @@ fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: Strin
 fun Servidor.sair() {
     sessaoAtual()?.let { auditar(it, "Saiu do app") }
     dados.gravar(S_EMPRESA to null, S_USUARIO to null)
+    remoto?.let {
+        // Tenta subir o que falta; depois apaga a cópia local (nada da empresa fica no celular)
+        runCatching { nuvem?.enviar() }
+        it.sair()
+        dados.limpar()
+        dados.gravar(K_VERSAO to VERSAO_DADOS)
+    }
 }
 
 internal fun Servidor.sessaoDe(e: Empresa, u: Usuario) =

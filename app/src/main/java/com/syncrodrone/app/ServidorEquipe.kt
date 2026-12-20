@@ -33,6 +33,12 @@ fun Servidor.criarTecnico(s: Sessao, nome: String, login: String, senha: String,
     validaUsuario(lista, null, nome, l)
     validaSenha(senha)
     if (unidades(s.empresa).none { it.id == unidadeId }) throw ErroServidor("Escolha a unidade do técnico.")
+    remoto?.let { r ->
+        // O login é criado no servidor (a senha nunca fica no celular)
+        r.funcao("criar_usuario", JSONObject().put("nome", nome.trim()).put("login", l).put("senha", senha).put("unidade", unidadeId))
+        atualizarDaNuvem(s)
+        return
+    }
     val (sal, hash) = gerarHash(senha)
     salvarUsuarios(
         s.empresa,
@@ -50,6 +56,11 @@ fun Servidor.editarTecnico(s: Sessao, id: String, nome: String, login: String, n
     val l = normalizar(login)
     validaUsuario(lista, id, nome, l)
     if (unidades(s.empresa).none { it.id == unidadeId }) throw ErroServidor("Escolha a unidade do técnico.")
+    remoto?.let { r ->
+        if (novaSenha.isNotEmpty()) validaSenha(novaSenha)
+        if (l != atual.login) r.funcao("alterar_login", JSONObject().put("usuario", id).put("login", l))
+        if (novaSenha.isNotEmpty()) r.funcao("nova_senha", JSONObject().put("usuario", id).put("senha", novaSenha))
+    }
     var novo = atual.copy(nome = nome.trim(), login = l, ativo = ativo, unidadeId = unidadeId)
     if (novaSenha.isNotEmpty()) {
         validaSenha(novaSenha)
@@ -103,6 +114,10 @@ internal fun Servidor.gravarUnidades(empresa: String, lista: List<Unidade>) {
 /** Assinatura com a senha de login. Devolve null se ok, ou a mensagem do erro (senha errada, espera, travado). */
 fun Servidor.assinar(s: Sessao, usuarioId: String, senha: String): String? {
     if (usuarios(s.empresa).none { it.id == usuarioId && it.ativo }) return "Técnico não encontrado ou bloqueado."
+    remoto?.let { r ->
+        return try { r.funcao("conferir_senha", JSONObject().put("usuario", usuarioId).put("senha", senha)); null }
+        catch (e: ErroServidor) { e.message }
+    }
     return verificarSenha(s.empresa, usuarioId, senha)
 }
 
@@ -174,6 +189,12 @@ fun Servidor.destravarAdm(s: Sessao, empresa: String, usuarioId: String) {
 
 /** Qualquer pessoa troca a própria senha, confirmando a atual. */
 fun Servidor.trocarMinhaSenha(s: Sessao, atual: String, nova: String, repetir: String) {
+    remoto?.let { r ->
+        if (nova != repetir) throw ErroServidor("A nova senha e a repetição não são iguais.")
+        validaSenha(nova)
+        r.funcao("trocar_minha_senha", JSONObject().put("atual", atual).put("nova", nova))
+        return
+    }
     verificarSenha(s.empresa, s.usuarioId, atual)?.let { throw ErroServidor(if (it == "Senha incorreta.") "Senha atual incorreta." else it) }
     if (nova != repetir) throw ErroServidor("A nova senha e a repetição não são iguais.")
     if (nova == atual) throw ErroServidor("A nova senha precisa ser diferente da atual.")
@@ -262,6 +283,11 @@ fun Servidor.pedidosExclusao(): List<PedidoExclusao> {
  */
 fun Servidor.concluirExclusao(s: Sessao, pedidoId: String) {
     if (!s.suporte) throw ErroServidor("Só o suporte SYNCRONAG conclui exclusões.")
+    remoto?.let { r ->
+        r.funcao("excluir_conta", JSONObject().put("pedido", pedidoId))
+        atualizarDaNuvem(s)
+        return
+    }
     val p = pedidosExclusao().firstOrNull { it.id == pedidoId } ?: throw ErroServidor("Pedido não encontrado.")
     if (p.concluidoEm > 0) return
     val (sal, hash) = gerarHash(UUID.randomUUID().toString())

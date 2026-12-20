@@ -33,9 +33,10 @@ fun Servidor.ordens(s: Sessao): List<OrdemServico> {
 
 /** Salva a OS com o próximo número da empresa e devolve esse número. */
 fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
-    val numero = dados.inteiro(K_ULTIMO + s.empresa, 0) + 1
     val unidade = unidade(s.empresa, os.unidadeId) ?: throw ErroServidor("Escolha a unidade.")
     conferirPecas(s, unidade.id, os.pecas)
+    // Com servidor, o número vem de lá (nunca repete entre celulares)
+    val numero = remoto?.proximaOs() ?: (dados.inteiro(K_ULTIMO + s.empresa, 0) + 1)
     val todas = ordens(s)
     val alertas = Inteligencia.analisar(os.serie, os.aeronave, os.categoria, os.pecas, todas, regras = regras(s.empresa))
     val comFinanceiro = financeiroAtivo(s.empresa)

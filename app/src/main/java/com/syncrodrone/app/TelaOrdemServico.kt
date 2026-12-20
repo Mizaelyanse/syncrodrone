@@ -413,8 +413,8 @@ fun TelaOrdemServico(
                         fotos = fotos.toList(),
                     )
                 try {
-                    if (editando == null) salva = servidor.salvarOrdem(sessao, os)
-                    else aoEditar(servidor.editarOrdem(sessao, editando.numero, os))
+                    if (editando == null) salva = withContext(Dispatchers.IO) { servidor.salvarOrdem(sessao, os) }
+                    else aoEditar(withContext(Dispatchers.IO) { servidor.editarOrdem(sessao, editando.numero, os) })
                 } catch (e: ErroServidor) {
                     erro = e.message
                 }
