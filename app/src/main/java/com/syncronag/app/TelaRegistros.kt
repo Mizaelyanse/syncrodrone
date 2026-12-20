@@ -137,6 +137,9 @@ fun TelaRegistros(
             transferir = { transferindo = true },
             financeiro = { CartaoFinanceiroOs(servidor, sessao, os) { msg -> recarregar(); aviso = msg } },
             registrar = { servidor.registrarAcesso(sessao, it, os.numero) },
+            acompanhar = if (servidor.pluginAtivo(sessao.empresa, PLUGIN_ACOMPANHAMENTO)) ({
+                servidor.linkAcompanhamento(sessao, os.numero).also { recarregar() }
+            }) else null,
             rapido = { st, obs ->
                 try {
                     servidor.mudarStatus(sessao, os.numero, st, obs); recarregar(); aviso = "Status: ${st.rotulo}"; null

@@ -227,11 +227,12 @@ fun SeloStatus(status: StatusOs) {
 }
 
 /** Abre a conversa no WhatsApp com o número do cliente (DDI 55 se faltar). */
-fun abrirWhatsApp(ctx: android.content.Context, telefone: String) {
+fun abrirWhatsApp(ctx: android.content.Context, telefone: String, texto: String = "") {
     var n = telefone.filter { it.isDigit() }
     if (n.length in 10..11) n = "55$n"
+    val q = if (texto.isBlank()) "" else "?text=" + Uri.encode(texto)
     runCatching {
-        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n")))
+        ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("https://wa.me/$n$q")))
     }
 }
 

@@ -20,8 +20,8 @@ val PLUGINS = listOf(
     ),
     Plugin(
         "acompanhamento", "Acompanhamento do cliente",
-        "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha o status e aprova o orçamento pelo celular, sem senha.",
-        pronto = false,
+        "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha as etapas pelo celular, sem senha e sem instalar nada.",
+        pronto = true,
     ),
     Plugin(
         "clientes", "Clientes e frota",
@@ -34,6 +34,8 @@ val PLUGINS = listOf(
         pronto = false,
     ),
 )
+
+const val PLUGIN_ACOMPANHAMENTO = "acompanhamento"
 
 /** Pedido de uma empresa para liberar um plugin (o suporte SYNCRONAG aprova). */
 data class PedidoPlugin(

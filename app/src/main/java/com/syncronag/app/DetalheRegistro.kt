@@ -103,6 +103,8 @@ internal fun DetalheRegistro(
     registrar: (String) -> Unit = {},
     /** Mudança rápida de status (botões grandes): null = ok; senão, o erro. */
     rapido: (StatusOs, String) -> String? = { _, _ -> null },
+    /** Plugin Acompanhamento: devolve o link (ou lança erro); null = plugin desligado. */
+    acompanhar: (() -> String)? = null,
 ) {
     ProtegerTela()
     TelaComVoltar("OS nº %04d".format(os.numero), voltar) {
@@ -139,7 +141,7 @@ internal fun DetalheRegistro(
                 }
             }
         }
-        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar, rapido)
+        CartaoAcoes(os, sessao, historico, editar, mudarStatus, finalizar, entregar, abrirHistorico, transferir, registrar, rapido, acompanhar)
         DetalheOs(os, cabecalho = false, verCpfCompleto = if (sessao.adm) ({ registrar("Viu o CPF completo da retirada") }) else null)
         financeiro()
         if (os.editadaPorNome.isNotBlank()) {
@@ -170,7 +172,9 @@ private fun CartaoAcoes(
     transferir: () -> Unit,
     registrar: (String) -> Unit,
     rapido: (StatusOs, String) -> String?,
+    acompanhar: (() -> String)?,
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val pdf = rememberAcoesPdf(os, sessao, registrar)
     var menu by remember { mutableStateOf(false) }
     var escolhendo by remember { mutableStateOf<GrupoAndamento?>(null) }
@@ -199,6 +203,13 @@ private fun CartaoAcoes(
                     if (os.status.aberta) add((if (os.pendente) "Editar dados de entrada de novo" else "Editar dados de entrada") to editar)
                     add("Baixar PDF" to pdf.baixar)
                     add("Compartilhar PDF" to pdf.compartilhar)
+                    if (acompanhar != null && os.status.aberta) add("Enviar acompanhamento (WhatsApp)" to {
+                        try {
+                            abrirWhatsApp(ctx, os.telefone, mensagemAcompanhamento(os, sessao.empresaNome, acompanhar()))
+                        } catch (e: ErroServidor) {
+                            android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    })
                 }
                 itens.forEach { (t, f) -> DropdownMenuItem(text = { Text(t, style = MaterialTheme.typography.bodyLarge) }, onClick = { menu = false; f() }) }
             }

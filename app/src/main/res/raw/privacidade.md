@@ -42,10 +42,10 @@ O app **não usa localização**, **não tem anúncios** e **não vende dados**.
 Somente para o funcionamento do serviço: registrar e acompanhar manutenções, gerar documentos (PDF), avisar o administrador, calcular orçamentos e cobranças da oficina e manter o histórico para auditoria. Base legal: execução do contrato com a oficina, cumprimento de obrigações legais e exercício regular de direitos (LGPD, art. 7º).
 
 ## 5. Onde os dados ficam e quem tem acesso
-- Na versão de teste, os dados ficam **somente no aparelho**.
-- Nas versões com sincronização, os dados ficam também em servidores do **Google Firebase** (Google Cloud), com acesso restrito: cada empresa só enxerga os próprios dados, e dentro da empresa cada pessoa só faz o que o seu perfil permite.
-- Fotos e PDFs só saem do aparelho quando a própria oficina decide compartilhar (por exemplo, enviar o PDF ao cliente pelo WhatsApp).
-- Não compartilhamos dados com terceiros, exceto os provedores necessários para o serviço funcionar (Google Firebase e Google Play) ou por ordem legal.
+- Os dados ficam em servidores do **Supabase** localizados no **Brasil (São Paulo)**, com conexão criptografada e acesso restrito: cada empresa só enxerga os próprios dados, e dentro da empresa cada pessoa só faz o que o seu perfil permite. O celular guarda uma cópia **criptografada**, apagada ao sair da conta.
+- Fotos e PDFs só saem do aparelho quando a própria oficina decide compartilhar (por exemplo, enviar o PDF ao cliente pelo WhatsApp). No PDF, o CPF aparece mascarado.
+- **Acompanhamento do cliente (plugin):** quando a oficina envia o link de uma OS, quem tiver esse link vê apenas o nome da oficina, o equipamento, a frota/número de série, a unidade e as etapas com datas. O link não mostra telefone, CPF, valores nem observações internas, e expira 30 dias após a entrega.
+- Não compartilhamos dados com terceiros, exceto os provedores necessários para o serviço funcionar (Supabase, GitHub Pages para as páginas públicas e Google Play) ou por ordem legal.
 
 ## 6. Por quanto tempo guardamos
 - **Contas de acesso:** enquanto a conta existir. Após a exclusão, login, senha e contato são apagados.

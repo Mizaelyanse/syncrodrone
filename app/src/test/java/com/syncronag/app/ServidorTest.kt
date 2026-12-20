@@ -381,3 +381,22 @@ class AuditoriaTest {
         assertTrue(c.servidor.auditoria(c.servidor.entrar("Oficina B", "admin", "b12345")).none { it.porNome == "Tiago Tecnico" })
     }
 }
+
+/** Plugin Acompanhamento do cliente: link só com o plugin, sempre o mesmo para a OS. */
+class AcompanhamentoTest {
+    @Test fun `link exige o plugin, e unico por OS e nao muda`() {
+        val c = Cenario()
+        val n = c.servidor.salvarOrdem(c.tec, c.novaOs())
+        assertThrows(ErroServidor::class.java) { c.servidor.linkAcompanhamento(c.tec, n) }
+        val sup = c.suporte
+        c.servidor.definirPluginCliente(sup, "oficinaa", PLUGIN_ACOMPANHAMENTO, true)
+        val link = c.servidor.linkAcompanhamento(c.tec, n)
+        assertTrue(link.startsWith(ConfigNuvem.SITE + "/acompanhar/?t="))
+        assertEquals(32, link.substringAfter("?t=").length)
+        assertEquals(link, c.servidor.linkAcompanhamento(c.adm, n))
+        val n2 = c.servidor.salvarOrdem(c.tec, c.novaOs(serie = "SN-2"))
+        assertFalse(link == c.servidor.linkAcompanhamento(c.tec, n2))
+        val msg = mensagemAcompanhamento(c.servidor.ordens(c.adm).first { it.numero == n }, "Oficina A", link)
+        assertTrue(msg.contains(link) && msg.contains("OS nº %04d".format(n)))
+    }
+}

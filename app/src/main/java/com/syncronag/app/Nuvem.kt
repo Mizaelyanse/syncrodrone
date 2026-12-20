@@ -37,6 +37,8 @@ object ConfigNuvem {
     // Chave pública: feita para ir dentro do app. A segurança vem das regras do banco (RLS).
     const val CHAVE = "sb_publishable_ugVCtLSr64FPNosUqrPIcQ_hrxFAxW0"
     const val FUNCAO = "admin-usuarios"
+    /** Site público (GitHub Pages): política, painel e acompanhamento do cliente. */
+    const val SITE = "https://mizaelyanse.github.io/syncrodrone"
 }
 
 /** Implementação real, por HTTPS. A sessão (tokens) fica criptografada no celular. */

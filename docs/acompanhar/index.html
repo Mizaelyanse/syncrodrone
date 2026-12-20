@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Acompanhe seu equipamento · SYNCRONAG</title>
+<link rel="icon" href="../logo.png">
+<style>
+  :root { --azul:#1877F2; --tinta:#0E1116; --cinza:#5B6270; --linha:#E3E7EF; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--tinta); background:#F4F6FA; }
+  header { background:var(--azul); color:#fff; padding:22px 20px 52px; text-align:center; }
+  header .empresa { font-size:22px; font-weight:800; }
+  header .os { opacity:.9; margin-top:4px; }
+  main { max-width:560px; margin:-34px auto 32px; padding:0 14px; }
+  .cartao { background:#fff; border-radius:18px; padding:20px; box-shadow:0 6px 24px rgba(14,17,22,.07); margin-bottom:14px; }
+  .status { text-align:center; padding:26px 20px; border-radius:18px; color:#fff; }
+  .status b { display:block; font-size:24px; margin-top:6px; }
+  .status span { opacity:.95; }
+  .g-aguardando { background:#E0A000; } .g-trabalho { background:#2E9E4F; } .g-saida { background:var(--azul); } .g-entregue { background:#607D8B; }
+  .passos { display:flex; justify-content:space-between; margin:18px 4px 6px; }
+  .passo { flex:1; text-align:center; font-size:12px; color:var(--cinza); position:relative; }
+  .passo i { display:block; width:18px; height:18px; border-radius:50%; background:var(--linha); margin:0 auto 6px; position:relative; z-index:1; }
+  .passo.feito i { background:var(--azul); }
+  .passo.feito { color:var(--tinta); font-weight:600; }
+  .passo:not(:first-child)::before { content:""; position:absolute; top:8px; right:50%; width:100%; height:3px; background:var(--linha); }
+  .passo.feito:not(:first-child)::before { background:var(--azul); }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:8px 14px; }
+  .kv div:nth-child(odd) { color:var(--cinza); }
+  .etapa { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid var(--linha); }
+  .etapa:last-child { border-bottom:0; }
+  .etapa .ponto { width:12px; height:12px; border-radius:50%; background:var(--azul); margin-top:5px; flex:none; }
+  .muted { color:var(--cinza); font-size:13px; }
+  footer { text-align:center; color:var(--cinza); font-size:12px; padding-bottom:24px; }
+  footer img { width:22px; vertical-align:middle; border-radius:5px; margin-right:6px; }
+</style>
+</head>
+<body>
+<header><div class="empresa" id="empresa">Carregando…</div><div class="os" id="os"></div></header>
+<main id="conteudo"></main>
+<footer><img src="../logo.png" alt="">Acompanhamento por SYNCRONAG · <a href="../">Privacidade</a></footer>
+<script>
+"use strict";
+const URL_ = "https://yjfevmsyyynwodtalkfg.supabase.co";
+const CHAVE = "sb_publishable_ugVCtLSr64FPNosUqrPIcQ_hrxFAxW0"; // pública: o servidor só devolve o andamento desta OS
+const NOMES = { Recebido:"Recebido", AguardandoAutorizacao:"Aguardando aprovação do orçamento", EmDiagnostico:"Em diagnóstico",
+  AguardandoPeca:"Aguardando peça", Aguardando:"Aguardando", EmManutencao:"Em manutenção", Pronto:"Pronto para retirada", Entregue:"Entregue" };
+const GRUPO = { Recebido:"aguardando", AguardandoAutorizacao:"aguardando", AguardandoPeca:"aguardando", Aguardando:"aguardando",
+  EmDiagnostico:"trabalho", EmManutencao:"trabalho", Pronto:"saida", Entregue:"entregue" };
+const FRASE = { aguardando:"Seu equipamento está na fila ou aguardando algo para continuar.", trabalho:"Nossa equipe está trabalhando no seu equipamento.",
+  saida:"Tudo pronto! Pode vir buscar seu equipamento.", entregue:"Equipamento entregue. Obrigado pela confiança!" };
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const quando = (ms) => ms ? new Date(Number(ms)).toLocaleString("pt-BR", { dateStyle:"short", timeStyle:"short" }) : "";
+const dia = (ms) => ms ? new Date(Number(ms)).toLocaleDateString("pt-BR", { timeZone:"UTC" }) : "";
+const c = document.getElementById("conteudo");
+function falha(msg) {
+  document.getElementById("empresa").textContent = "Acompanhamento";
+  c.innerHTML = `<div class="cartao" style="text-align:center"><p>${esc(msg)}</p><p class="muted">Se precisar, fale com a oficina pelo WhatsApp.</p></div>`;
+}
+(async () => {
+  const t = new URLSearchParams(location.search).get("t") || "";
+  if (t.length < 32) return falha("Link de acompanhamento inválido.");
+  let d;
+  try {
+    const r = await fetch(URL_ + "/rest/v1/rpc/acompanhar", { method:"POST", headers:{ apikey:CHAVE, Authorization:"Bearer " + CHAVE, "Content-Type":"application/json" }, body:JSON.stringify({ t }) });
+    d = r.ok ? await r.json() : null;
+  } catch { return falha("Sem conexão. Tente de novo em instantes."); }
+  if (!d) return falha("Este link não está disponível.");
+  if (d.expirado) { document.getElementById("empresa").textContent = d.empresa; return falha("Este serviço já foi encerrado e o link expirou."); }
+  document.getElementById("empresa").textContent = d.empresa;
+  document.getElementById("os").textContent = "Ordem de serviço nº " + String(d.numero).padStart(4, "0");
+  const g = GRUPO[d.status] || "aguardando";
+  const ordem = ["aguardando", "trabalho", "saida", "entregue"], i = ordem.indexOf(g);
+  c.innerHTML = `
+    <div class="status g-${g}"><span>Situação atual</span><b>${esc(NOMES[d.status] || d.status)}</b><span>${FRASE[g]}</span></div>
+    <div class="cartao">
+      <div class="passos">${["Recebido", "Em trabalho", "Pronto", "Entregue"].map((r, k) => `<div class="passo ${k <= i ? "feito" : ""}"><i></i>${r}</div>`).join("")}</div>
+    </div>
+    <div class="cartao"><div class="kv">
+      <div>Equipamento</div><div><b>${esc(d.equipamento)}</b></div>
+      ${d.serie ? `<div>Frota / SN</div><div>${esc(d.serie)}</div>` : ""}
+      <div>Unidade</div><div>${esc(d.unidade)}</div>
+      <div>Entrada</div><div>${dia(d.entrada)}</div>
+      ${d.entregue_em ? `<div>Entregue em</div><div>${quando(d.entregue_em)}</div>` : ""}
+    </div></div>
+    <div class="cartao"><b>Etapas</b>${(d.etapas || []).slice().reverse().map((e) => `<div class="etapa"><div class="ponto"></div><div><b>${esc(NOMES[e.status] || e.status)}</b><div class="muted">${quando(e.em)}</div></div></div>`).join("")}</div>`;
+})();
+</script>
+</body>
+</html>

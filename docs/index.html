@@ -65,10 +65,10 @@
 <p>Somente para o funcionamento do serviço: registrar e acompanhar manutenções, gerar documentos (PDF), avisar o administrador, calcular orçamentos e cobranças da oficina e manter o histórico para auditoria. Base legal: execução do contrato com a oficina, cumprimento de obrigações legais e exercício regular de direitos (LGPD, art. 7º).</p>
 <h2 id="onde-os-dados-ficam-e-quem-tem-acesso">5. Onde os dados ficam e quem tem acesso</h2>
 <ul>
-<li>Na versão de teste, os dados ficam <strong>somente no aparelho</strong>.</li>
-<li>Nas versões com sincronização, os dados ficam também em servidores do <strong>Google Firebase</strong> (Google Cloud), com acesso restrito: cada empresa só enxerga os próprios dados, e dentro da empresa cada pessoa só faz o que o seu perfil permite.</li>
-<li>Fotos e PDFs só saem do aparelho quando a própria oficina decide compartilhar (por exemplo, enviar o PDF ao cliente pelo WhatsApp).</li>
-<li>Não compartilhamos dados com terceiros, exceto os provedores necessários para o serviço funcionar (Google Firebase e Google Play) ou por ordem legal.</li>
+<li>Os dados ficam em servidores do <strong>Supabase</strong> localizados no <strong>Brasil (São Paulo)</strong>, com conexão criptografada e acesso restrito: cada empresa só enxerga os próprios dados, e dentro da empresa cada pessoa só faz o que o seu perfil permite. O celular guarda uma cópia <strong>criptografada</strong>, apagada ao sair da conta.</li>
+<li>Fotos e PDFs só saem do aparelho quando a própria oficina decide compartilhar (por exemplo, enviar o PDF ao cliente pelo WhatsApp). No PDF, o CPF aparece mascarado.</li>
+<li><strong>Acompanhamento do cliente (plugin):</strong> quando a oficina envia o link de uma OS, quem tiver esse link vê apenas o nome da oficina, o equipamento, a frota/número de série, a unidade e as etapas com datas. O link não mostra telefone, CPF, valores nem observações internas, e expira 30 dias após a entrega.</li>
+<li>Não compartilhamos dados com terceiros, exceto os provedores necessários para o serviço funcionar (Supabase, GitHub Pages para as páginas públicas e Google Play) ou por ordem legal.</li>
 </ul>
 <h2 id="por-quanto-tempo-guardamos">6. Por quanto tempo guardamos</h2>
 <ul>

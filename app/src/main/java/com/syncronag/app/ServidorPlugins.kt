@@ -71,3 +71,24 @@ internal fun Servidor.gravarPedidos(lista: List<PedidoPlugin>) {
     }
     dados.gravar(K_PEDIDOS to arr.toString())
 }
+
+/**
+ * Plugin Acompanhamento: o link público da OS (código aleatório de 128 bits guardado na OS).
+ * O cliente vê só o andamento (sem telefone, CPF, preços nem observações internas).
+ */
+fun Servidor.linkAcompanhamento(s: Sessao, numero: Int): String {
+    if (!pluginAtivo(s.empresa, PLUGIN_ACOMPANHAMENTO)) throw ErroServidor("O plugin Acompanhamento do cliente não está ativo.")
+    var os = ordens(s).firstOrNull { it.numero == numero } ?: throw ErroServidor("OS não encontrada.")
+    if (os.acompanhamento.isBlank()) {
+        val codigo = java.util.UUID.randomUUID().toString().replace("-", "")
+        atualizar(s, numero) { it.copy(acompanhamento = codigo) }
+        os = os.copy(acompanhamento = codigo)
+        auditar(s, "Gerou o link de acompanhamento do cliente", numero)
+    }
+    return "${ConfigNuvem.SITE}/acompanhar/?t=${os.acompanhamento}"
+}
+
+/** Mensagem pronta para o WhatsApp do cliente. */
+fun mensagemAcompanhamento(os: OrdemServico, empresa: String, link: String) =
+    "Olá${os.cliente.substringBefore(' ').let { if (it.isNotBlank()) ", $it" else "" }}! Aqui é da $empresa. " +
+        "Acompanhe o serviço do seu equipamento ${os.aeronave} (OS nº %04d) por este link: $link".format(os.numero)

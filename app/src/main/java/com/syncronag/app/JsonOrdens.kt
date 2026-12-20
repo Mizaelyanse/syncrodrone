@@ -31,6 +31,7 @@ internal fun jsonDe(os: OrdemServico): JSONObject {
         .put("autorizada", os.autorizada)
         .put("orcamento", os.orcamento?.let { orcamentoJson(it) } ?: JSONObject.NULL)
         .put("cobranca", os.cobranca?.let { cobrancaJson(it) } ?: JSONObject.NULL)
+        .put("acompanhamento", os.acompanhamento)
         .put("telefone", os.telefone)
         .put("status", os.status.name)
         .put("historico", JSONArray().apply {
@@ -134,6 +135,7 @@ internal fun osDe(o: JSONObject): OrdemServico {
         autorizada = o.optBoolean("autorizada", true),
         orcamento = o.optJSONObject("orcamento")?.let { orcamentoDe(it) },
         cobranca = o.optJSONObject("cobranca")?.let { cobrancaDe(it) },
+        acompanhamento = o.optString("acompanhamento"),
         telefone = o.optString("telefone"),
         status = runCatching { StatusOs.valueOf(o.optString("status")) }.getOrDefault(StatusOs.Recebido),
         historico = o.optJSONArray("historico")?.let { h ->

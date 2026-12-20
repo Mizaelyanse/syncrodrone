@@ -225,6 +225,8 @@ data class OrdemServico(
     val autorizada: Boolean = true,
     val orcamento: Orcamento? = null,
     val cobranca: Cobranca? = null,
+    /** Código do link de acompanhamento do cliente (plugin); vazio = ainda não gerado. */
+    val acompanhamento: String = "",
 ) {
     val pendente get() = proposta != null
 
