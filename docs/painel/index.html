@@ -65,6 +65,31 @@
   .modal { background:#fff; border-radius:16px; padding:22px; width:min(520px, 92vw); max-height:88vh; overflow:auto; }
   .kv { display:grid; grid-template-columns:200px 1fr; gap:6px 16px; }
   .kv div:nth-child(odd) { color:var(--cinza); }
+  .xl-filtros { display:flex; gap:18px; margin:6px 0 14px; font-size:13px; color:#333; }
+  .xl-filtros select { margin-left:6px; padding:4px 8px; border:1px solid #ABABAB; border-radius:2px; background:#fff; font-size:13px; }
+  .planilha { background:#fff; border:1px solid #D4D4D4; margin-bottom:14px; font-family:Calibri, "Segoe UI", Arial, sans-serif; }
+  .pl-titulo { background:#217346; color:#fff; font-size:13px; font-weight:600; padding:5px 10px; }
+  table.xl { width:100%; border-collapse:collapse; font-size:13px; }
+  table.xl th { background:#F3F3F3; color:#333; font-weight:600; border:1px solid #D4D4D4; padding:4px 8px; text-align:left; }
+  table.xl td { border:1px solid #E1E1E1; padding:3px 8px; color:#111; vertical-align:middle; }
+  table.xl tr:hover td { background:#E8F2EC; }
+  table.xl .n { width:34px; background:#F3F3F3; color:#666; text-align:center; font-weight:400; }
+  table.xl .num { text-align:right; white-space:nowrap; width:80px; }
+  table.xl .grande { font-size:20px; font-weight:600; text-align:center; padding:8px; }
+  table.xl .barra-col { width:34%; }
+  table.xl .barra { height:12px; background:#5B9BD5; }
+  table.xl tr.total td { font-weight:700; background:#FAFAFA; border-top:2px solid #BFBFBF; }
+  table.xl .vazio, .xl-graf .vazio { color:#888; font-style:italic; }
+  .dois-xl { display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .xl-graf { display:flex; height:230px; padding:14px 14px 38px 6px; font-family:Calibri, "Segoe UI", Arial, sans-serif; }
+  .xl-graf .eixo { display:flex; flex-direction:column; justify-content:space-between; font-size:11px; color:#595959; text-align:right; padding-right:6px; margin-bottom:-6px; margin-top:-6px; }
+  .xl-graf .area { flex:1; position:relative; display:flex; align-items:flex-end; gap:6%; padding:0 3%; border-left:1px solid #BFBFBF; border-bottom:1px solid #BFBFBF; }
+  .xl-graf .grade { position:absolute; left:0; right:0; border-top:1px solid #E5E5E5; }
+  .xl-graf .col { flex:1; max-width:70px; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; position:relative; }
+  .xl-graf .coluna { width:100%; background:#4472C4; }
+  .xl-graf .valor { font-size:11px; color:#404040; margin-bottom:2px; }
+  .xl-graf .rotulo { position:absolute; bottom:-22px; font-size:11px; color:#595959; white-space:nowrap; }
+  @media (max-width: 1000px) { .dois-xl { grid-template-columns:1fr; } }
   @media (max-width: 800px) { nav { display:none; } main { padding:16px; } .dois { grid-template-columns:1fr; } }
 </style>
 </head>
@@ -911,30 +936,48 @@ async function graficos() {
   if (!pode("graficos")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
   const [todas, unidades] = await Promise.all([ler("ordens", "order=numero").then((l) => l.map((o) => o.dados)), ler("unidades", "order=nome")]);
   let meses = 12, uni = "";
-  const CORES = ["#1877F2", "#F47230", "#2E9E4F", "#8B5CF6", "#E0A800", "#94A3B8", "#0EA5E9", "#DB2777"];
-  const barras = (titulo, pares, sufixo = "OS") => { const max = Math.max(1, ...pares.map((p) => p[1])), tot = pares.reduce((s, p) => s + p[1], 0);
-    return `<div class="cartao"><b>${titulo}</b>${pares.length ? pares.map(([n, v], i) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px">
-      <div style="width:200px;font-size:14px">${esc(n)}</div><div style="flex:1;background:#EEF1F6;border-radius:6px"><div style="width:${(v / max) * 100}%;background:${CORES[i % CORES.length]};height:14px;border-radius:6px"></div></div>
-      <div style="width:110px;text-align:right;font-size:13px">${v} ${sufixo}${tot ? ` · ${Math.round((v / tot) * 100)}%` : ""}</div></div>`).join("") : '<p class="muted">Sem dados no período.</p>'}</div>`; };
   const contar = (l, f) => Object.entries(l.reduce((m, o) => { [].concat(f(o)).filter(Boolean).forEach((k) => m[k] = (m[k] || 0) + 1); return m; }, {})).sort((a, b) => b[1] - a[1]);
+  // Tabela no jeito de planilha: cabeçalho cinza, linhas de grade, nº da linha e barra de dados dentro da célula
+  const tabela = (titulo, col, pares) => {
+    const tot = pares.reduce((s, p) => s + p[1], 0), max = Math.max(1, ...pares.map((p) => p[1]));
+    return `<div class="planilha"><div class="pl-titulo">${esc(titulo)}</div><table class="xl">
+      <tr><th class="n"></th><th>${esc(col)}</th><th class="num">Qtd</th><th class="num">%</th><th class="barra-col"></th></tr>
+      ${pares.length ? pares.map(([n, v], i) => `<tr><td class="n">${i + 1}</td><td>${esc(n)}</td><td class="num">${v}</td><td class="num">${tot ? ((v / tot) * 100).toFixed(1).replace(".", ",") : "0"}%</td>
+        <td class="barra-col"><div class="barra" style="width:${(v / max) * 100}%"></div></td></tr>`).join("")
+        + `<tr class="total"><td class="n"></td><td>Total</td><td class="num">${tot}</td><td class="num">100%</td><td class="barra-col"></td></tr>`
+        : `<tr><td class="n">1</td><td colspan="4" class="vazio">Sem dados no período</td></tr>`}</table></div>`;
+  };
+  // Gráfico de colunas simples, como o padrão do Excel
+  const colunas = (titulo, pares) => {
+    const max = Math.max(1, ...pares.map((p) => p[1])), passo = Math.max(1, Math.ceil(max / 4)), topo = passo * 4;
+    return `<div class="planilha"><div class="pl-titulo">${esc(titulo)}</div><div class="xl-graf">
+      <div class="eixo">${[4, 3, 2, 1, 0].map((k) => `<span>${k * passo}</span>`).join("")}</div>
+      <div class="area">${[0, 1, 2, 3, 4].map((k) => `<div class="grade" style="bottom:${k * 25}%"></div>`).join("")}
+        ${pares.map(([n, v]) => `<div class="col"><div class="valor">${v}</div><div class="coluna" style="height:${(v / topo) * 100}%"></div><div class="rotulo">${esc(n)}</div></div>`).join("") || '<div class="vazio" style="margin:auto">Sem dados no período</div>'}</div></div></div>`;
+  };
   const pintar = () => {
     const desde = meses ? Date.now() - meses * 30.4 * DIA : 0;
     const l = todas.filter((o) => o.data >= desde && (!uni || o.unidadeId === uni));
-    const porMes = {}; l.forEach((o) => { const d = new Date(o.data); const k = `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; porMes[k] = (porMes[k] || 0) + 1; });
-    const abertas = l.filter((o) => o.status !== "Entregue").length;
-    $("#gr").innerHTML = `<div class="grade" style="grid-template-columns:repeat(4,1fr)">${[["OS no período", l.length], ["Na oficina agora", abertas], ["Corretivas", l.filter((o) => o.tipo === "Corretiva").length], ["Preventivas", l.filter((o) => o.tipo === "Preventiva").length]]
-      .map(([r, v]) => `<div class="cartao" style="text-align:center"><div style="font-size:30px;font-weight:800;color:var(--azul)">${v}</div><div class="muted">${r}</div></div>`).join("")}</div>
-      ${barras("OS por mês", Object.entries(porMes))}
-      ${barras("O que mais quebra", contar(l.filter((o) => o.tipo === "Corretiva"), (o) => o.categoria).slice(0, 8))}
-      ${barras("Peças mais trocadas", contar(l, (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])].map((p) => p.nome)).slice(0, 8), "vez(es)")}
-      ${barras("Modelos que mais entram", contar(l, (o) => o.aeronave).slice(0, 8))}
-      ${barras("Etapa atual das OS abertas", contar(l.filter((o) => o.status !== "Entregue"), (o) => (STATUS[o.status] || [o.status])[0]))}
-      ${barras("Por unidade", contar(l, (o) => o.unidadeNome))}`;
+    const mesesL = [];
+    for (const o of l.slice().sort((a, b) => a.data - b.data)) { const d = new Date(o.data); const k = `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+      const x = mesesL.find((m) => m[0] === k); x ? x[1]++ : mesesL.push([k, 1]); }
+    const resumo = [["OS no período", l.length], ["Na oficina agora", l.filter((o) => o.status !== "Entregue").length], ["Corretivas", l.filter((o) => o.tipo === "Corretiva").length],
+      ["Preventivas", l.filter((o) => o.tipo === "Preventiva").length], ["Entregues", l.filter((o) => o.status === "Entregue").length]];
+    $("#gr").innerHTML = `<div class="planilha"><div class="pl-titulo">Resumo</div><table class="xl"><tr><th class="n"></th>${resumo.map(([r]) => `<th style="text-align:center">${r}</th>`).join("")}</tr>
+      <tr><td class="n">1</td>${resumo.map(([, v]) => `<td class="num grande">${v}</td>`).join("")}</tr></table></div>
+      ${colunas("OS por mês", mesesL)}
+      <div class="dois-xl">${tabela("O que mais quebra", "Categoria", contar(l.filter((o) => o.tipo === "Corretiva"), (o) => o.categoria))}
+      ${tabela("Peças mais trocadas", "Peça", contar(l, (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])].map((p) => p.nome)).slice(0, 15))}
+      ${tabela("Modelos que mais entram", "Equipamento", contar(l, (o) => o.aeronave).slice(0, 15))}
+      ${tabela("Etapa das OS abertas", "Etapa", contar(l.filter((o) => o.status !== "Entregue"), (o) => (STATUS[o.status] || [o.status])[0]))}
+      ${tabela("Por unidade", "Unidade", contar(l, (o) => o.unidadeNome))}
+      ${tabela("Por técnico (entrada)", "Técnico", contar(l, (o) => o.tecnicoNome))}</div>`;
   };
-  $("#conteudo").innerHTML = `<h1>Gráficos</h1><div class="abas" id="per">${[[3, "3 meses"], [6, "6 meses"], [12, "12 meses"], [0, "Tudo"]].map(([v, r]) => `<button class="aba ${v === meses ? "ativa" : ""}" data-m="${v}">${r}</button>`).join("")}</div>
-    <div class="abas" id="uns"><button class="aba ativa" data-u="">Todas as unidades</button>${unidades.map((u) => `<button class="aba" data-u="${u.id}">${esc(u.nome)}</button>`).join("")}</div><div id="gr"></div>`;
-  document.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { meses = Number(b.dataset.m); document.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("ativa", x === b)); pintar(); });
-  document.querySelectorAll("[data-u]").forEach((b) => b.onclick = () => { uni = b.dataset.u; document.querySelectorAll("[data-u]").forEach((x) => x.classList.toggle("ativa", x === b)); pintar(); });
+  $("#conteudo").innerHTML = `<h1>Gráficos</h1>
+    <div class="xl-filtros"><label>Período <select id="per">${[[3, "3 meses"], [6, "6 meses"], [12, "12 meses"], [0, "Tudo"]].map(([v, r]) => `<option value="${v}" ${v === meses ? "selected" : ""}>${r}</option>`).join("")}</select></label>
+      <label>Unidade <select id="uns"><option value="">Todas</option>${unidades.map((u) => `<option value="${u.id}">${esc(u.nome)}</option>`).join("")}</select></label></div><div id="gr"></div>`;
+  $("#per").onchange = (e) => { meses = Number(e.target.value); pintar(); };
+  $("#uns").onchange = (e) => { uni = e.target.value; pintar(); };
   pintar();
 }
 
