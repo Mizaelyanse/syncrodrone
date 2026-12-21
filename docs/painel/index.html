@@ -199,9 +199,11 @@ function menu() {
   const eu = estado.eu, h = location.hash;
   const itens = eu.papel === "SUPORTE"
     ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"]]
-    : [["#andamento", "OS em andamento"], ["#registros", "Registros"],
-       ...(pode("tecnicos") ? [["#tecnicos", "Técnicos"]] : []), ...(pode("auditoria") ? [["#auditoria", "Auditoria"]] : [])];
-  return itens.map(([k, r]) => `<a href="${k}" class="${h.startsWith(k) ? "ativo" : ""}">${r}${k === "#notificacoes" ? ' <span id="contador" class="contador"></span>' : ""}</a>`).join("");
+    : [["#registrar", "Registrar OS"], ["#andamento", "OS em andamento"], ["#registros", "Registros"],
+       ...(eu.papel === "ADM" ? [["#avisos", "Avisos"]] : []), ...(pode("graficos") ? [["#graficos", "Gráficos"]] : []),
+       ...(eu.papel === "ADM" ? [["#meusplugins", "Plugins"]] : []), ...(pode("tecnicos") ? [["#tecnicos", "Técnicos"]] : []),
+       ...(pode("auditoria") ? [["#auditoria", "Auditoria"]] : []), ...(eu.papel === "ADM" ? [["#config", "Configurações"]] : [])];
+  return itens.map(([k, r]) => `<a href="${k}" class="${h.startsWith(k) ? "ativo" : ""}">${r}${k === "#notificacoes" || k === "#avisos" ? ' <span id="contador" class="contador"></span>' : ""}</a>`).join("");
 }
 
 async function desenhar() {
@@ -213,9 +215,10 @@ async function desenhar() {
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
   if (eu.papel === "SUPORTE") contarNotificacoes();
+  if (eu.papel === "ADM") ler("avisos", "lido=eq.false").then((l) => { const el = $("#contador"); if (el) el.textContent = l.length || ""; }).catch(() => {});
   const [rota, arg] = location.hash.slice(1).split("/");
   // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
-  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
 }
@@ -439,7 +442,7 @@ async function notificacoes() {
 async function andamento() {
   const ordens = (await ler("ordens", "status=neq.Entregue&order=numero")).map((o) => o.dados);
   const grupos = [["aguardando", "Aguardando", "#F4B400"], ["trabalho", "Em trabalho", "#2E9E4F"], ["saida", "Aguardando saída", "#1877F2"]];
-  $("#conteudo").innerHTML = msgHtml() + `<h1>OS em andamento</h1><p class="sub">${ordens.length} equipamento(s) na oficina.</p>
+  $("#conteudo").innerHTML = msgHtml() + `<div style="display:flex;align-items:center"><h1 style="flex:1">OS em andamento</h1><a class="btn" href="#registrar" style="text-decoration:none">+ Registrar OS</a></div><p class="sub">${ordens.length} equipamento(s) na oficina.</p>
     <div class="grade" style="grid-template-columns:repeat(3,1fr)">${grupos.map(([g, r, cor]) => {
       const l = ordens.filter((o) => (STATUS[o.status] || [])[1] === g);
       return `<div class="cartao"><div style="display:flex;align-items:center;gap:12px">${pasta(cor).replace("<svg", '<svg style="width:56px;height:46px"')}<div><b style="font-size:18px">${r}</b><div class="muted">${l.length} OS</div></div></div>
@@ -462,21 +465,569 @@ async function registros() {
   $("#b").oninput = pintar; pintar();
 }
 
-async function verOs(numero) {
+// ======================= ADM: regras, fotos e utilidades (iguais às do app) =======================
+const ehAdm = () => estado.eu.papel === "ADM";
+const DIA = 86400000;
+const CATEGORIA_PREVENTIVA = "Revisão preventiva";
+const CATEGORIAS_PADRAO = {
+  "Motor": ["Superaquecimento", "Rolamentos", "Vibração e fixação", "Cabos e conectores do motor", "Lubrificação"],
+  "Elétrica": ["Cabos e conectores", "Fusíveis e relés", "Umidade ou oxidação", "Curto-circuito", "Tensão de alimentação"],
+  "Bateria / alimentação": ["Ciclos e desgaste", "Carregador", "Conectores de carga", "Temperatura de uso"],
+  "Eletrônica / placa": ["Umidade", "Firmware", "Conectores", "Alimentação da placa", "Dano por impacto"],
+  "Hidráulica / pneumática": ["Mangueiras e conexões", "Vazamentos", "Filtros", "Pressão de trabalho", "Bomba"],
+  "Mecânica / estrutura": ["Trincas", "Parafusos e fixação", "Alinhamento", "Desgaste de peças", "Causa de queda ou impacto"],
+  "Sensores": ["Sujeira", "Calibração", "Fixação", "Firmware", "Cabo do sensor"],
+  "Software / firmware": ["Versão do firmware", "Calibrações após atualizar", "Registros de erro", "Parâmetros"],
+  "Outro": ["Histórico completo do equipamento"],
+};
+const CHECKLIST_PADRAO = ["Limpeza geral", "Fixações e parafusos", "Cabos e conectores", "Motores", "Baterias / alimentação", "Filtros",
+  "Mangueiras e vedações", "Sensores", "Lubrificação", "Atualização de software"];
+const CATALOGO = [
+  ["estoque", "Estoque e Financeiro", "Estoque de peças por unidade, baixa automática pela OS, orçamento, cobrança, pagamentos e a aba Financeiro.", true],
+  ["acompanhamento", "Acompanhamento do cliente", "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha as etapas pelo celular.", true],
+  ["clientes", "Clientes e frota", "Cadastro de clientes e equipamentos: a OS se preenche sozinha.", false],
+  ["garantia", "Garantia", "Prazo de garantia por serviço e aviso quando o equipamento volta dentro da garantia.", false],
+];
+const GRUPO = { Recebido: 0, AguardandoAutorizacao: 0, AguardandoPeca: 0, Aguardando: 0, EmDiagnostico: 1, EmManutencao: 1, Pronto: 2, Entregue: 3 };
+
+async function regrasDaOficina() {
+  const [c] = await ler("config", "chave=eq.regras");
+  const v = c?.valor || {};
+  const ordem = v.ordem || Object.keys(v.categorias || {});
+  return {
+    prazoAtraso: v.prazoAtraso ?? 7, retornoDias: v.retornoDias ?? 30, existe: !!c,
+    categorias: v.categorias ? Object.fromEntries(ordem.map((n) => [n, v.categorias[n] || []])) : CATEGORIAS_PADRAO,
+    checklist: v.checklist || CHECKLIST_PADRAO,
+  };
+}
+async function pluginsAtivos() { return new Set((await ler("plugins", "status=eq.Ativo")).map((p) => p.plugin)); }
+const novoAviso = (numero, titulo, texto, categoria) => criar("avisos", { id: crypto.randomUUID(), empresa: estado.eu.empresa, numero, titulo, texto,
+  em: Date.now(), notificado: false, lido: false, categoria });
+const auditarAqui = (texto, os = 0) => auditar(estado.eu.empresa, texto, os);
+// Assinatura: a senha do mecânico, conferida no servidor (igual ao app)
+async function conferirSenha(usuario, senha) {
+  if (!senha) throw new Error("Digite a senha para assinar.");
+  await funcao("conferir_senha", { usuario, senha });
+}
+function pedirSenha(titulo, quem, depois) {
+  const m = abrirModal(`<h2>${esc(titulo)}</h2><p class="muted">Assinatura de <b>${esc(quem.nome)}</b>: digite a senha dele(a).</p>
+    <label class="campo">Senha<input id="s" type="password" autocomplete="off"></label><div id="e" class="msg erro" style="display:none"></div>
+    <button class="btn" id="ok">Assinar</button><button class="btn linha2" id="no">Cancelar</button>`);
+  const ok = async () => {
+    m.querySelector("#ok").disabled = true;
+    try { await conferirSenha(quem.id, m.querySelector("#s").value); m.remove(); await depois(); }
+    catch (e) { const d = m.querySelector("#e"); d.style.display = "block"; d.textContent = e.message; m.querySelector("#ok").disabled = false; }
+  };
+  m.querySelector("#ok").onclick = ok; m.querySelector("#s").onkeydown = (e) => { if (e.key === "Enter") ok(); };
+  m.querySelector("#no").onclick = () => m.remove(); m.querySelector("#s").focus();
+}
+function confirmar(titulo, texto, botao, depois) {
+  const m = abrirModal(`<h2>${esc(titulo)}</h2><p>${texto}</p><button class="btn" id="ok">${esc(botao)}</button><button class="btn linha2" id="no">Cancelar</button>`);
+  m.querySelector("#ok").onclick = () => { m.remove(); depois(); }; m.querySelector("#no").onclick = () => m.remove();
+}
+function pedirTexto(titulo, texto, rotulo, botao, obrigatorio, depois) {
+  const m = abrirModal(`<h2>${esc(titulo)}</h2>${texto ? `<p class="muted">${texto}</p>` : ""}<label class="campo">${esc(rotulo)}<textarea id="t" rows="3"></textarea></label>
+    <div id="e" class="msg erro" style="display:none"></div><button class="btn" id="ok">${esc(botao)}</button><button class="btn linha2" id="no">Cancelar</button>`);
+  m.querySelector("#ok").onclick = () => { const v = m.querySelector("#t").value.trim();
+    if (obrigatorio && !v) { const d = m.querySelector("#e"); d.style.display = "block"; d.textContent = "Preencha o campo."; return; }
+    m.remove(); depois(v); };
+  m.querySelector("#no").onclick = () => m.remove(); m.querySelector("#t").focus();
+}
+
+// Fotos: reduzidas como no app (lado máximo 1280, qualidade 70) e guardadas na pasta privada da empresa
+async function reduzirFoto(arquivo) {
+  const img = await createImageBitmap(arquivo);
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.7));
+}
+async function arquivoNuvem(metodo, caminho, corpo, tipo) {
+  if (Date.now() > sessao.get().expira - 60000) await renovar();
+  const r = await fetch(`${URL_}/storage/v1/object/${caminho}`, { method: metodo, body: corpo,
+    headers: { apikey: CHAVE, Authorization: "Bearer " + sessao.get().acesso, ...(tipo ? { "Content-Type": tipo } : {}) } });
+  return r;
+}
+async function enviarFoto(blob) {
+  const nome = crypto.randomUUID() + ".jpg";
+  const r = await arquivoNuvem("POST", `fotos/${estado.eu.empresa}/${nome}`, blob, "image/jpeg");
+  if (!r.ok && r.status !== 409) throw new Error("Não foi possível enviar a foto. Tente de novo.");
+  return nome;
+}
+async function urlDaFoto(nome) {
+  const r = await arquivoNuvem("GET", `authenticated/fotos/${estado.eu.empresa}/${nome}`);
+  return r.ok ? URL.createObjectURL(await r.blob()) : null;
+}
+
+// Mesmas análises do app (Inteligencia.analisar): retorno, mesmo problema, mesma peça e padrão da frota
+function analisar(serie, aeronave, categoria, pecas, todas, rg) {
+  if (!serie.trim()) return [];
+  const agora = Date.now(), al = [];
+  const saida = (o) => o.entrega?.em || o.finalizacao?.assinadaEm || null;
+  const mesma = todas.filter((o) => normalizar(o.serie) === normalizar(serie)).sort((a, b) => b.data - a.data);
+  const ant = mesma.find((o) => saida(o));
+  if (ant) { const dias = Math.floor((agora - saida(ant)) / DIA);
+    if (dias >= 0 && dias <= rg.retornoDias) al.push(["Retorno", `este equipamento saiu há ${dias} dia(s) (OS nº ${os4(ant.numero)}, ${ant.categoria || ant.tipo}). Possível garantia ou retrabalho.`, []]); }
+  if (categoria && categoria !== CATEGORIA_PREVENTIVA) {
+    const rep = mesma.filter((o) => o.categoria === categoria && agora - o.data <= 180 * DIA);
+    if (rep.length) al.push(["Mesmo problema", `"${categoria}" já apareceu ${rep.length} vez(es) neste equipamento (OS nº ${rep.map((o) => os4(o.numero)).join(", ")}). Pode ser outra a causa.`,
+      rg.categorias[categoria] || CATEGORIAS_PADRAO[categoria] || []]);
+  }
+  pecas.filter((p) => p.nome.trim()).forEach((p) => {
+    const antes = mesma.filter((o) => agora - o.data <= 90 * DIA && [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])].some((x) => normalizar(x.nome) === normalizar(p.nome)));
+    if (antes.length) al.push(["Mesma peça", `"${p.nome}" já foi trocada neste equipamento nos últimos 90 dias (OS nº ${antes.map((o) => os4(o.numero)).join(", ")}). Verifique o que está danificando a peça.`, []]);
+  });
+  if (categoria && categoria !== CATEGORIA_PREVENTIVA && aeronave.trim()) {
+    const doModelo = todas.filter((o) => normalizar(o.aeronave) === normalizar(aeronave) && o.categoria === categoria && agora - o.data <= 60 * DIA);
+    const series = new Set([...doModelo.map((o) => normalizar(o.serie)), normalizar(serie)]);
+    if (series.size >= 3) al.push(["Padrão da frota", `"${categoria}" em ${series.size} equipamentos ${aeronave} nos últimos 60 dias. Pode ser defeito do modelo ou de lote.`, []]);
+  }
+  return al.map(([titulo, texto, ver]) => ({ titulo, texto, resumo: `${titulo}: ${texto}` + (ver.length ? ` Verificar: ${ver.join(", ")}.` : "") }));
+}
+
+// Estoque (plugin): confere e dá baixa das peças, como o app
+async function estoqueDaUnidade(unidade) { return ler("estoque", `unidade=eq.${unidade}&order=nome`); }
+function totalPorPeca(l) { const t = {}; l.forEach((p) => { const k = normalizar(p.nome); t[k] = (t[k] || 0) + Number(p.quantidade); }); return t; }
+function conferirPecas(itens, pecas) {
+  Object.entries(totalPorPeca(pecas)).forEach(([k, q]) => {
+    const it = itens.find((i) => normalizar(i.nome) === k);
+    if (!it) throw new Error(`"${pecas.find((p) => normalizar(p.nome) === k).nome}" não está no estoque desta unidade.`);
+    if (q > it.quantidade) throw new Error(`Só há ${it.quantidade} de "${it.nome}" no estoque desta unidade.`);
+  });
+}
+async function baixarPecas(itens, pecas, numero, unidadeNome) {
+  for (const [k, q] of Object.entries(totalPorPeca(pecas))) {
+    const it = itens.find((i) => normalizar(i.nome) === k); if (!it) continue;
+    const saldo = it.quantidade - q;
+    await mudar("estoque", "id=eq." + it.id, { quantidade: saldo });
+    await criar("movimentos", { id: crypto.randomUUID(), empresa: estado.eu.empresa, item: it.id, nome: it.nome, unidade: it.unidade, tipo: "Saída",
+      qtd: -q, saldo, obs: "OS nº " + os4(numero), por: estado.eu.nome, em: Date.now(), os: numero });
+    if (saldo <= it.minimo) await novoAviso(numero, "Estoque baixo: " + it.nome, `Restam ${saldo} na unidade ${unidadeNome} (mínimo ${it.minimo}).`, "estoque");
+  }
+}
+
+// Grava a OS inteira de volta (as colunas de busca acompanham o JSON, como no app)
+async function gravarOs(o) {
+  await mudar("ordens", `numero=eq.${o.numero}`, { status: o.status, unidade: o.unidadeId || null, serie: o.serie, cliente: o.cliente, dados: o });
+}
+async function lerOs(numero) {
   const [linha] = await ler("ordens", "numero=eq." + Number(numero));
   if (!linha) throw new Error("OS não encontrada.");
-  const o = linha.dados, f = o.finalizacao, en = o.entrega;
-  const mascara = (c) => { const n = (c || "").replace(/\D/g, ""); return n.length === 11 ? `${n.slice(0,3)}.***.***-${n.slice(9)}` : ""; };
+  return linha.dados;
+}
+const evento = (status, obs) => ({ status, obs, por: estado.eu.nome, em: Date.now() });
+
+// ======================= Registrar OS =======================
+async function registrar() {
+  const [unidades, pessoas, rg, ativos, todas] = await Promise.all([ler("unidades", "order=nome"), ler("perfis", "ativo=eq.true&excluido=eq.false&order=nome"),
+    regrasDaOficina(), pluginsAtivos(), ler("ordens", "order=numero.desc").then((l) => l.map((o) => o.dados))]);
+  const comEstoque = ativos.has("estoque");
+  const mecanicos = pessoas.filter((p) => p.papel === "TECNICO" || p.papel === "ADM");
+  const fotos = []; // { blob, url }
+  let pecas = [{ nome: "", quantidade: 1 }], semPecas = false, itensEstoque = [];
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Registrar OS</h1><p class="sub">Entrada do equipamento na oficina. Assinada com a senha do mecânico, como no app.</p>
+    <div class="cartao"><div class="dois">
+      <label class="campo">Unidade *<select id="uni">${unidades.map((u) => `<option value="${u.id}" ${u.id === estado.eu.unidade ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}</select></label>
+      <label class="campo">Frota / SN *<input id="serie" placeholder="Ao digitar, busca o histórico"></label>
+      <label class="campo">Cliente *<input id="cliente"></label>
+      <label class="campo">Telefone / WhatsApp * (com DDD)<input id="tel" inputmode="tel"></label>
+      <label class="campo">Equipamento *<input id="equip" placeholder="Marca e modelo"></label>
+      <label class="campo">Tipo de manutenção *<select id="tipo"><option value="">Escolha…</option><option value="Corretiva">Corretiva</option><option value="Preventiva">Preventiva</option></select></label>
+    </div>
+    <div id="dica"></div>
+    <label class="campo" id="lcat">Categoria do problema *<select id="cat"><option value="">Escolha…</option>${Object.keys(rg.categorias).map((c) => `<option>${esc(c)}</option>`).join("")}</select></label>
+    <label class="campo" id="lprob">Problema / quadro apresentado *<textarea id="prob" rows="3"></textarea></label></div>
+    <div class="cartao"><b>Peças trocadas</b>${comEstoque ? '<p class="muted">Estoque ativo: escolha as peças do estoque da unidade.</p>' : ""}
+      <div id="pecas"></div><button class="btn linha2" id="maisPeca">+ Peça</button>
+      <label style="margin-left:14px"><input type="checkbox" id="semPecas"> Nenhuma peça trocada</label></div>
+    <div class="cartao"><b>Fotos do equipamento *</b><p class="muted">Pelo menos uma. Ficam guardadas na nuvem da empresa (pasta privada).</p>
+      <input type="file" id="fotos" accept="image/jpeg,image/png" multiple><div id="miniaturas" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"></div></div>
+    <div class="cartao"><label class="campo">Mecânico responsável (assina com a senha dele) *<select id="mec">${mecanicos.map((p) => `<option value="${p.id}" ${p.id === estado.eu.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
+      <div id="alertas"></div><div id="erro" class="msg erro" style="display:none"></div>
+      <button class="btn" id="salvar" style="width:100%;padding:14px">Assinar e salvar</button></div>`;
+
+  const pintarPecas = () => {
+    $("#pecas").innerHTML = semPecas ? "" : pecas.map((p, i) => `<div class="linha" style="gap:8px">
+      ${comEstoque ? `<select data-n="${i}" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px"><option value="">Escolha a peça…</option>${itensEstoque.map((it) => `<option ${normalizar(it.nome) === normalizar(p.nome) ? "selected" : ""}>${esc(it.nome)}</option>`).join("")}</select>`
+        : `<input data-n="${i}" value="${esc(p.nome)}" placeholder="Peça ${i + 1}" list="pecasUsadas" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px">`}
+      <input data-q="${i}" type="number" min="1" value="${p.quantidade}" style="width:80px;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px">
+      <button class="btn perigo" data-x="${i}">×</button></div>`).join("") +
+      `<datalist id="pecasUsadas">${[...new Set(todas.flatMap((o) => (o.pecas || []).map((p) => p.nome)))].slice(0, 300).map((n) => `<option value="${esc(n)}">`).join("")}</datalist>`;
+    document.querySelectorAll("[data-n]").forEach((e) => e.oninput = e.onchange = () => { pecas[e.dataset.n].nome = e.value; });
+    document.querySelectorAll("[data-q]").forEach((e) => e.oninput = () => { pecas[e.dataset.q].quantidade = Math.max(1, parseInt(e.value) || 1); });
+    document.querySelectorAll("[data-x]").forEach((b) => b.onclick = () => { pecas.splice(Number(b.dataset.x), 1); if (!pecas.length) pecas.push({ nome: "", quantidade: 1 }); pintarPecas(); });
+    $("#maisPeca").style.display = semPecas ? "none" : "";
+  };
+  const carregarEstoque = async () => { if (comEstoque) { itensEstoque = await estoqueDaUnidade($("#uni").value); pintarPecas(); } };
+  $("#uni").onchange = carregarEstoque;
+  $("#maisPeca").onclick = () => { pecas.push({ nome: "", quantidade: 1 }); pintarPecas(); };
+  $("#semPecas").onchange = (e) => { semPecas = e.target.checked; pintarPecas(); };
+  const tipoMudou = () => { const prev = $("#tipo").value === "Preventiva"; $("#lcat").style.display = prev ? "none" : ""; };
+  $("#tipo").onchange = tipoMudou;
+  // Frota / SN conhecida: oferece preencher o resto
+  $("#serie").onchange = () => {
+    const s = normalizar($("#serie").value), ant = s && todas.find((o) => normalizar(o.serie) === s);
+    $("#dica").innerHTML = ant ? `<div class="msg ok">Este equipamento já passou pela oficina (OS nº ${os4(ant.numero)}, ${esc(ant.cliente)} — ${esc(ant.aeronave)}). <button class="btn linha2" id="preencher">Preencher</button></div>` : "";
+    if (ant) $("#preencher").onclick = () => { $("#cliente").value = ant.cliente; $("#tel").value = ant.telefone || ""; $("#equip").value = ant.aeronave; $("#dica").innerHTML = ""; };
+  };
+  $("#fotos").onchange = async (e) => {
+    for (const f of e.target.files) { const blob = await reduzirFoto(f); fotos.push({ blob, url: URL.createObjectURL(blob) }); }
+    e.target.value = "";
+    $("#miniaturas").innerHTML = fotos.map((f, i) => `<div style="position:relative"><img src="${f.url}" style="width:120px;height:90px;object-fit:cover;border-radius:10px"><button class="btn perigo" data-rf="${i}" style="position:absolute;top:4px;right:4px;padding:2px 8px">×</button></div>`).join("");
+    document.querySelectorAll("[data-rf]").forEach((b) => b.onclick = () => { fotos.splice(Number(b.dataset.rf), 1); $("#fotos").onchange({ target: { files: [], value: "" } }); });
+  };
+  pintarPecas(); carregarEstoque();
+
+  $("#salvar").onclick = async () => {
+    const v = { cliente: $("#cliente").value.trim(), telefone: $("#tel").value.trim(), aeronave: $("#equip").value.trim(), serie: $("#serie").value.trim(),
+      tipo: $("#tipo").value, categoria: $("#cat").value, problema: $("#prob").value.trim(), unidadeId: $("#uni").value };
+    const lista = semPecas ? [] : pecas.filter((p) => p.nome.trim() || pecas.length > 1).map((p) => ({ nome: p.nome.trim(), quantidade: p.quantidade }));
+    const erro = !v.cliente ? "Informe o cliente." : v.telefone.replace(/\D/g, "").length < 10 ? "Informe o telefone do cliente com DDD."
+      : !v.aeronave ? "Informe o equipamento." : !v.serie ? "Informe a frota / nº de série." : !v.unidadeId ? "Escolha a unidade."
+      : !v.tipo ? "Escolha: preventiva ou corretiva." : v.tipo === "Corretiva" && !v.categoria ? "Escolha a categoria do problema."
+      : v.tipo === "Corretiva" && !v.problema ? "Descreva o problema ou quadro apresentado."
+      : !semPecas && (!lista.length || lista.some((p) => !p.nome)) ? 'Preencha o nome de todas as peças ou marque "Nenhuma peça trocada".'
+      : !fotos.length ? "Adicione pelo menos uma foto do equipamento." : null;
+    const mostrar = (m) => { $("#erro").style.display = m ? "block" : "none"; $("#erro").textContent = m || ""; };
+    if (erro) return mostrar(erro);
+    try { if (comEstoque) conferirPecas(itensEstoque, lista); } catch (e) { return mostrar(e.message); }
+    mostrar(null);
+    const mec = mecanicos.find((p) => p.id === $("#mec").value);
+    pedirSenha("Assinar a entrada", mec, async () => {
+      $("#salvar").disabled = true; $("#salvar").textContent = "Salvando…";
+      try {
+        const nomes = []; for (const f of fotos) nomes.push(await enviarFoto(f.blob));
+        const numero = Number(await http("POST", "/rest/v1/rpc/proxima_os", {}));
+        const uni = unidades.find((u) => u.id === v.unidadeId);
+        const categoria = v.tipo === "Preventiva" ? CATEGORIA_PREVENTIVA : v.categoria;
+        const alertas = analisar(v.serie, v.aeronave, categoria, lista, todas, rg);
+        const agora = Date.now();
+        const o = {
+          numero, data: agora, aeronave: v.aeronave, cliente: v.cliente, tipo: v.tipo, problema: v.problema, pecas: lista,
+          tecnicoId: mec.id, tecnicoNome: mec.nome, registradaPorNome: estado.eu.nome, assinadaEm: agora, fotos: nomes, serie: v.serie,
+          unidadeId: uni.id, unidadeNome: uni.nome, categoria, retorno: alertas.some((a) => a.titulo === "Retorno"), alertas: alertas.map((a) => a.resumo),
+          versoes: [], autorizada: !comEstoque,
+          orcamento: comEstoque ? { min: 0, desconto: 0, enviadoEm: 0, aprovadoPor: "", aprovadoVia: "", aprovadoEm: 0, registradoPor: "", itens: [], hora: 0, recusadoMotivo: "", recusadoEm: 0 } : null,
+          cobranca: null, acompanhamento: "", pedidoVolta: null, telefone: v.telefone,
+          status: comEstoque ? "AguardandoAutorizacao" : "Recebido",
+          historico: [{ status: "Recebido", obs: "Equipamento recebido na unidade " + uni.nome, por: estado.eu.nome, em: agora },
+            ...(comEstoque ? [{ status: "AguardandoAutorizacao", obs: "Na fila: aguardando o cliente aprovar o orçamento", por: estado.eu.nome, em: agora }] : [])],
+          finalizacao: null, entrega: null, editadaPorNome: "", editadaEm: 0, confirmadaPorNome: "", proposta: null, propostaPorNome: "", propostaEm: 0,
+        };
+        await criar("ordens", { empresa: estado.eu.empresa, numero, status: o.status, unidade: uni.id, serie: o.serie, cliente: o.cliente, dados: o });
+        if (comEstoque) await baixarPecas(itensEstoque, lista, numero, uni.nome);
+        for (const a of alertas) await novoAviso(numero, `⚠ ${a.titulo} · OS nº ${os4(numero)}`, `${v.cliente} — ${v.aeronave} série ${v.serie}: ${a.texto}`, "retorno");
+        await auditarAqui(`Registrou a OS (${v.cliente} — ${v.aeronave}, ${uni.nome}) pelo painel web`, numero);
+        $("#conteudo").innerHTML = `<div class="cartao" style="text-align:center;padding:48px">
+          <div style="font-size:64px;color:var(--verde)">✓</div><h1 style="color:var(--verde)">OS registrada com sucesso</h1>
+          <p class="sub">OS nº ${os4(numero)} · ${esc(v.cliente)} · ${esc(v.aeronave)}</p>
+          ${alertas.length ? `<div class="msg erro" style="text-align:left">${alertas.map((a) => "⚠ " + esc(a.resumo)).join("<br>")}</div>` : ""}
+          <a class="btn" href="#os/${numero}" style="text-decoration:none;display:inline-block">Abrir a OS</a>
+          <a class="btn linha2" href="#andamento" style="text-decoration:none;display:inline-block;margin-left:8px">Voltar ao andamento</a>
+          <button class="btn linha2" id="outra">Registrar nova OS</button></div>`;
+        $("#outra").onclick = () => registrar();
+      } catch (e) { $("#salvar").disabled = false; $("#salvar").textContent = "Assinar e salvar"; mostrar(e.message); }
+    });
+  };
+}
+
+// ======================= OS: detalhe com etapas =======================
+async function verOs(numero) {
+  const [o, ativos, rg] = await Promise.all([lerOs(numero), pluginsAtivos(), regrasDaOficina()]);
+  const f = o.finalizacao, en = o.entrega, adm = ehAdm();
+  const mascara = (c) => { const n = (c || "").replace(/\D/g, ""); return n.length === 11 ? `${n.slice(0, 3)}.***.***-${n.slice(9)}` : ""; };
   const item = (r, v) => v ? `<div>${r}</div><div>${esc(v).replace(/\n/g, "<br>")}</div>` : "";
-  $("#conteudo").innerHTML = `<p class="muted"><a href="javascript:history.back()">‹ Voltar</a></p><h1>OS nº ${os4(o.numero)} ${selo(o.status)}</h1><p class="sub">${esc(o.unidadeNome)} · entrada assinada por ${esc(o.tecnicoNome)}</p>
+  const g = GRUPO[o.status] ?? 0, aberta = o.status !== "Entregue";
+  const etapas = ["Recebido", "Em trabalho", "Pronto", "Entregue"];
+  const linhaEtapas = `<div style="display:flex;align-items:center;margin:8px 0 18px">${etapas.map((e, i) => `
+    <div style="text-align:center;flex:none;width:110px"><div style="width:${i === g ? 22 : 14}px;height:${i === g ? 22 : 14}px;border-radius:50%;margin:0 auto;background:${i <= g ? "var(--verde)" : "#C7CCD6"}"></div>
+    <div style="font-size:13px;margin-top:6px;${i === g ? "font-weight:700" : "color:var(--cinza)"}">${e}</div></div>
+    ${i < 3 ? `<div style="flex:1;height:4px;background:${i < g ? "var(--verde)" : "#E3E7EF"};margin-bottom:22px"></div>` : ""}`).join("")}</div>`;
+  const proximo = !aberta ? null : o.status === "Pronto" ? ["Entregar ao cliente", "entregar"]
+    : g === 1 && o.autorizada ? ["Finalizar serviço", "finalizar"]
+    : g === 0 && o.autorizada ? ["Em trabalho", "EmManutencao"] : g === 0 ? ["Diagnóstico", "EmDiagnostico"] : null;
+  const pv = o.pedidoVolta;
+  $("#conteudo").innerHTML = msgHtml() + `<p class="muted"><a href="javascript:history.back()">‹ Voltar</a></p>
+    <h1>OS nº ${os4(o.numero)} ${selo(o.status)}</h1><p class="sub">${esc(o.unidadeNome)} · entrada assinada por ${esc(o.tecnicoNome)}</p>
+    ${pv ? `<div class="cartao atencao"><b>Pedido para voltar para "${esc((STATUS[pv.destino] || [pv.destino])[0])}"</b><div class="muted">${esc(pv.por)} · ${dataHora(pv.em)}</div>
+      <p>Justificativa: ${esc(pv.motivo)}</p>${adm ? `<button class="btn" id="autorizar">Autorizar</button><button class="btn linha2" id="recusar">Recusar</button>` : '<p class="muted">Aguardando o administrador.</p>'}</div>` : ""}
+    ${aberta ? `<div class="cartao">${linhaEtapas}
+      ${proximo ? `<button class="btn" id="avancar" style="width:100%;padding:16px;font-size:17px">Avançar: ${esc(proximo[0])} ›</button>`
+        : `<p style="color:var(--amarelo)">Aguardando o cliente aprovar o orçamento para começar a manutenção (pelo app).</p>`}
+      <div style="display:flex;justify-content:space-between;margin-top:10px">
+        <span>${(g === 1 || o.status === "Pronto") && !pv ? `<button class="btn linha2" id="voltar">‹ ${adm ? "Voltar etapa" : "Pedir para voltar etapa"}</button>` : ""}</span>
+        <span>${g === 1 ? `<button class="btn linha2" id="pausar">Pausar (aguardando)</button>` : ""}</span></div></div>` : '<p class="muted">Registro encerrado: só consulta.</p>'}
     <div class="cartao"><div class="kv">${item("Data de entrada", data(o.data))}${item("Cliente", o.cliente)}${item("Telefone", o.telefone)}${item("Equipamento", o.aeronave)}${item("Frota / SN", o.serie)}
       ${item("Manutenção", (o.tipo === "Corretiva" ? "Corretiva" : "Preventiva") + (o.categoria ? " · " + o.categoria : ""))}${item("Problema", o.problema)}
-      ${item("Peças", (o.pecas || []).map((p) => `${p.quantidade}× ${p.nome}`).join("\n") || "Nenhuma")}${item("Alertas", (o.alertas || []).join("\n"))}</div></div>
+      ${item("Peças", (o.pecas || []).map((p) => `${p.quantidade}× ${p.nome}`).join("\n") || "Nenhuma")}${item("Alertas", (o.alertas || []).join("\n"))}</div>
+      <div id="fotosOs" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"></div></div>
     ${f ? `<div class="cartao"><b>Finalização</b><div class="kv" style="margin-top:8px">${item("Serviço executado", f.servico)}${item("Mão de obra", Math.floor(f.minutos / 60) + " h " + (f.minutos % 60 ? (f.minutos % 60) + " min" : ""))}
-      ${item("Teste de funcionamento", (f.testeVoo ? "Sim" : "Não") + (f.testeVooObs ? " — " + f.testeVooObs : ""))}${item("Observações", f.obs)}${item("Finalizada por", f.tecnicoNome + " em " + dataHora(f.assinadaEm))}</div></div>` : ""}
+      ${item("Teste de funcionamento", (f.testeVoo ? "Sim" : "Não") + (f.testeVooObs ? " — " + f.testeVooObs : ""))}${item("Peças adicionais", (f.pecasExtras || []).map((p) => `${p.quantidade}× ${p.nome}`).join("\n"))}
+      ${item("Checklist", (f.checklist || []).map((c) => (c.ok ? "OK · " : "Problema · ") + c.nome).join("\n"))}${item("Observações", f.obs)}${item("Finalizada por", f.tecnicoNome + " em " + dataHora(f.assinadaEm))}</div></div>` : ""}
     ${en ? `<div class="cartao"><b>Retirada</b><div class="kv" style="margin-top:8px">${item("Retirado por", en.retiradoPor + (en.cpf ? " · CPF " + mascara(en.cpf) : ""))}${item("Em nome de", en.terceiro ? en.proprietario : "")}${item("Quando", dataHora(en.em))}</div></div>` : ""}
-    <div class="cartao"><b>Andamento</b>${(o.historico || []).slice().reverse().map((h) => `<div class="linha"><div class="cresce"><b>${esc((STATUS[h.status] || [h.status])[0])}</b> · ${dataHora(h.em)}<div class="muted">${esc(h.obs)} — por ${esc(h.por)}</div></div></div>`).join("")}</div>
-    <p class="muted">Fotos e assinaturas aparecem no app do celular. Para mudar o andamento, finalizar ou entregar, use o app.</p>`;
+    <div class="cartao"><b>Andamento</b>${(o.historico || []).slice().reverse().map((h) => `<div class="linha"><div class="cresce"><b>${esc((STATUS[h.status] || [h.status])[0])}</b> · ${dataHora(h.em)}<div class="muted">${esc(h.obs)} — por ${esc(h.por)}</div></div></div>`).join("")}</div>`;
+  // Fotos (baixadas da pasta privada só agora)
+  (o.fotos || []).forEach(async (nome) => { const u = await urlDaFoto(nome); if (u) $("#fotosOs")?.insertAdjacentHTML("beforeend", `<a href="${u}" target="_blank"><img src="${u}" style="width:160px;height:120px;object-fit:cover;border-radius:10px"></a>`); });
+
+  const mudarStatus = (status, obs, aviso) => acao(async () => {
+    const atual = await lerOs(o.numero);
+    if (atual.status === "Entregue") throw new Error("Essa OS já foi entregue.");
+    atual.status = status; atual.historico = [...(atual.historico || []), evento(status, obs)];
+    await gravarOs(atual);
+    await auditarAqui(`Mudou o status para ${(STATUS[status] || [status])[0]}: ${obs}`, o.numero);
+  }, aviso);
+  if ($("#avancar")) $("#avancar").onclick = () => confirmar("Avançar etapa", `Deseja mesmo avançar a OS nº ${os4(o.numero)} para "${esc(proximo[0])}"?`, "Sim, avançar", () => {
+    if (proximo[1] === "finalizar") return finalizarOs(o, ativos, rg);
+    if (proximo[1] === "entregar") return aviso("A retirada é feita no app: quem retira assina na tela do celular.", "erro"), desenhar();
+    const st = proximo[1], rot = STATUS[st][0];
+    pedirTexto(rot, "", "Observação (opcional)", "Confirmar", false, (obs) => mudarStatus(st, obs ? `${rot}: ${obs}` : rot, `OS nº ${os4(o.numero)}: ${rot}.`));
+  });
+  if ($("#pausar")) $("#pausar").onclick = () => {
+    const m = abrirModal(`<h2>Pausar (aguardando)</h2><label class="campo">Motivo<select id="st"><option value="AguardandoPeca">Aguardando peça</option><option value="Aguardando">Aguardando (outro motivo)</option></select></label>
+      <label class="campo">O que falta / observação *<textarea id="t" rows="3"></textarea></label><div id="e" class="msg erro" style="display:none"></div>
+      <button class="btn" id="ok">Salvar</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const t = m.querySelector("#t").value.trim(), st = m.querySelector("#st").value;
+      if (!t) { const d = m.querySelector("#e"); d.style.display = "block"; d.textContent = "Informe a observação do andamento."; return; }
+      m.remove(); mudarStatus(st, t, `OS nº ${os4(o.numero)}: ${STATUS[st][0]}.`); };
+  };
+  const destino = o.status === "Pronto" ? "EmManutencao" : "Recebido";
+  if ($("#voltar")) $("#voltar").onclick = () => adm
+    ? pedirTexto("Voltar etapa", `A OS volta para "${STATUS[destino][0]}".`, "Motivo *", "Voltar etapa", true, (motivo) => acao(async () => {
+        const atual = await lerOs(o.numero);
+        atual.status = destino; atual.historico = [...(atual.historico || []), evento(destino, "Voltou etapa: " + motivo)];
+        await gravarOs(atual); await auditarAqui(`Voltou a OS para ${STATUS[destino][0]}: ${motivo}`, o.numero);
+      }, `OS voltou para ${STATUS[destino][0]}.`))
+    : pedirTexto("Voltar etapa", `O pedido vai para o administrador. A OS só volta para "${STATUS[destino][0]}" quando ele autorizar.`, "Justificativa (obrigatória)", "Enviar pedido", true, (motivo) => acao(async () => {
+        const atual = await lerOs(o.numero);
+        if (atual.pedidoVolta) throw new Error("Já existe um pedido aguardando o administrador.");
+        atual.pedidoVolta = { destino, motivo, por: estado.eu.nome, em: Date.now() };
+        await gravarOs(atual);
+        await novoAviso(o.numero, `Pedido para voltar etapa · OS nº ${os4(o.numero)}`, `${estado.eu.nome} pediu para voltar para "${STATUS[destino][0]}": ${motivo}`, "decisao");
+        await auditarAqui(`Pediu para voltar a OS para ${STATUS[destino][0]}: ${motivo}`, o.numero);
+      }, "Pedido enviado ao administrador."));
+  if ($("#autorizar")) $("#autorizar").onclick = () => acao(async () => {
+    const atual = await lerOs(o.numero), p = atual.pedidoVolta; if (!p) throw new Error("Não há pedido para esta OS.");
+    atual.status = p.destino; atual.pedidoVolta = null;
+    atual.historico = [...(atual.historico || []), evento(p.destino, `Voltou etapa (pedido de ${p.por}, autorizado por ${estado.eu.nome}): ${p.motivo}`)];
+    await gravarOs(atual); await auditarAqui(`Autorizou a OS voltar para ${STATUS[p.destino][0]} (pedido de ${p.por})`, o.numero);
+  }, "Volta de etapa autorizada.");
+  if ($("#recusar")) $("#recusar").onclick = () => acao(async () => {
+    const atual = await lerOs(o.numero), p = atual.pedidoVolta; if (!p) throw new Error("Não há pedido para esta OS.");
+    atual.pedidoVolta = null; await gravarOs(atual);
+    await auditarAqui(`Recusou o pedido de ${p.por} para voltar a OS para ${STATUS[p.destino][0]}`, o.numero);
+  }, "Pedido recusado: a OS continua onde está.");
+}
+
+// ======================= Finalizar serviço =======================
+async function finalizarOs(o, ativos, rg) {
+  const comEstoque = ativos.has("estoque");
+  const pessoas = (await ler("perfis", "ativo=eq.true&excluido=eq.false&order=nome")).filter((p) => p.papel === "TECNICO" || p.papel === "ADM");
+  const itens = comEstoque ? await estoqueDaUnidade(o.unidadeId) : [];
+  const preventiva = o.tipo === "Preventiva";
+  let extras = [], semExtras = true;
+  $("#conteudo").innerHTML = `<p class="muted"><a href="#os/${o.numero}">‹ OS nº ${os4(o.numero)}</a></p><h1>Finalizar serviço</h1><p class="sub">${esc(o.cliente)} · ${esc(o.aeronave)}</p>
+    <div class="cartao"><label class="campo">O que foi feito *<textarea id="serv" rows="3"></textarea></label>
+      <div class="dois"><label class="campo">Mão de obra: horas *<input id="h" type="number" min="0" value="0"></label><label class="campo">Minutos (0–59)<input id="m" type="number" min="0" max="59" value="0"></label></div>
+      <label class="campo">Teste de funcionamento realizado? *<select id="teste"><option value="">Escolha…</option><option value="s">Sim</option><option value="n">Não</option></select></label>
+      <label class="campo">Observação do teste *<input id="testeObs"></label></div>
+    ${preventiva ? `<div class="cartao"><b>Checklist da oficina</b>${rg.checklist.map((c, i) => `<div class="linha"><div class="cresce">${esc(c)}</div>
+      <label><input type="radio" name="c${i}" value="ok"> OK</label><label><input type="radio" name="c${i}" value="p"> Problema</label></div>`).join("")}</div>` : ""}
+    <div class="cartao"><b>Peças adicionais</b><div id="ext"></div><button class="btn linha2" id="maisExt">+ Peça adicional</button>
+      <label style="margin-left:14px"><input type="checkbox" id="semExt" checked> Nenhuma peça adicional</label></div>
+    <div class="cartao"><label class="campo">Observação final * (ex.: "Sem observações")<textarea id="obs" rows="2"></textarea></label>
+      <label class="campo">Mecânico responsável (assina com a senha dele) *<select id="mec">${pessoas.map((p) => `<option value="${p.id}" ${p.id === estado.eu.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
+      <div id="erro" class="msg erro" style="display:none"></div><button class="btn" id="fin" style="width:100%;padding:14px">Assinar e finalizar</button></div>`;
+  const pintar = () => {
+    $("#ext").innerHTML = semExtras ? "" : extras.map((p, i) => `<div class="linha" style="gap:8px">${comEstoque
+      ? `<select data-n="${i}" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px"><option value="">Escolha a peça…</option>${itens.map((it) => `<option ${normalizar(it.nome) === normalizar(p.nome) ? "selected" : ""}>${esc(it.nome)}</option>`).join("")}</select>`
+      : `<input data-n="${i}" value="${esc(p.nome)}" placeholder="Peça" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px">`}
+      <input data-q="${i}" type="number" min="1" value="${p.quantidade}" style="width:80px;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px"><button class="btn perigo" data-x="${i}">×</button></div>`).join("");
+    document.querySelectorAll("#ext [data-n]").forEach((e) => e.oninput = e.onchange = () => { extras[e.dataset.n].nome = e.value; });
+    document.querySelectorAll("#ext [data-q]").forEach((e) => e.oninput = () => { extras[e.dataset.q].quantidade = Math.max(1, parseInt(e.value) || 1); });
+    document.querySelectorAll("#ext [data-x]").forEach((b) => b.onclick = () => { extras.splice(Number(b.dataset.x), 1); pintar(); });
+  };
+  $("#maisExt").onclick = () => { semExtras = false; $("#semExt").checked = false; extras.push({ nome: "", quantidade: 1 }); pintar(); };
+  $("#semExt").onchange = (e) => { semExtras = e.target.checked; if (semExtras) extras = []; pintar(); };
+  $("#fin").onclick = () => {
+    const h = parseInt($("#h").value) || 0, mi = parseInt($("#m").value) || 0, total = h * 60 + mi;
+    const marcados = rg.checklist.map((c, i) => [c, document.querySelector(`input[name=c${i}]:checked`)?.value]);
+    const v = { serv: $("#serv").value.trim(), teste: $("#teste").value, testeObs: $("#testeObs").value.trim(), obs: $("#obs").value.trim() };
+    const lista = extras.map((p) => ({ nome: p.nome.trim(), quantidade: p.quantidade }));
+    let erro = !v.serv ? "Descreva o serviço executado." : total <= 0 ? "Informe o tempo de mão de obra." : mi >= 60 ? "Minutos devem ser de 0 a 59."
+      : !v.teste ? "Informe se o teste de funcionamento foi realizado." : !v.testeObs ? "Escreva a observação do teste de funcionamento."
+      : preventiva && marcados.some(([, x]) => !x) ? "Responda todos os itens do checklist (OK ou Problema)."
+      : !semExtras && !lista.length ? 'Adicione as peças adicionais ou marque "Nenhuma peça adicional".'
+      : !semExtras && lista.some((p) => !p.nome) ? "Preencha o nome de todas as peças adicionais."
+      : !v.obs ? 'Escreva a observação final (ex.: "Sem observações").' : null;
+    if (!erro && comEstoque) { try { conferirPecas(itens, lista); } catch (e) { erro = e.message; } }
+    $("#erro").style.display = erro ? "block" : "none"; $("#erro").textContent = erro || "";
+    if (erro) return;
+    const mec = pessoas.find((p) => p.id === $("#mec").value);
+    pedirSenha("Assinar a finalização", mec, () => acao(async () => {
+      const atual = await lerOs(o.numero);
+      if (atual.status === "Entregue") throw new Error("Essa OS já foi entregue.");
+      if (!atual.autorizada) throw new Error("A OS ainda aguarda a aprovação do orçamento pelo cliente.");
+      const fz = { servico: v.serv, minutos: total, testeVoo: v.teste === "s", testeVooObs: v.testeObs,
+        checklist: preventiva ? marcados.map(([nome, x]) => ({ nome, ok: x === "ok" })) : [], pecasExtras: lista, obs: v.obs,
+        tecnicoId: mec.id, tecnicoNome: mec.nome, assinadaEm: Date.now() };
+      atual.status = "Pronto"; atual.finalizacao = fz;
+      atual.historico = [...(atual.historico || []), evento("Pronto", "Serviço finalizado")];
+      if (comEstoque) {
+        // Cobrança montada como no app: preços do orçamento aprovado (ou do estoque) e o valor da hora
+        const [vh] = await ler("config", "chave=eq.valor_hora");
+        const aprov = atual.orcamento?.itens || [];
+        const todasPecas = [...(atual.pecas || []), ...lista];
+        const juntas = Object.entries(totalPorPeca(todasPecas)).map(([k, q]) => {
+          const it = itens.find((i) => normalizar(i.nome) === k), a = aprov.find((x) => normalizar(x.nome) === k);
+          return { nome: it?.nome || todasPecas.find((p) => normalizar(p.nome) === k).nome, qtd: q, preco: a?.preco ?? it?.preco ?? 0, custo: a?.custo ?? it?.custo ?? 0 };
+        });
+        const hora = atual.orcamento?.hora > 0 ? atual.orcamento.hora : Number(vh?.valor?.[atual.unidadeId] || 0);
+        atual.cobranca = { itens: juntas, hora, min: total, desconto: atual.orcamento?.desconto || 0, pagamentos: [] };
+      }
+      await gravarOs(atual);
+      if (comEstoque) await baixarPecas(itens, lista, o.numero, o.unidadeNome);
+      await auditarAqui(`Finalizou o serviço (assinado por ${mec.nome}, ${h} h ${mi} min) pelo painel web`, o.numero);
+      location.hash = "#os/" + o.numero;
+    }, `OS nº ${os4(o.numero)} pronta para entrega.`));
+  };
+}
+
+// ======================= Avisos =======================
+async function avisos() {
+  const lista = await ler("avisos", "order=em.desc&limit=300");
+  const URG = ["decisao", "syncronag", "atraso", "retorno", "seguranca", "estoque"];
+  const urg = lista.filter((a) => URG.includes(a.categoria)), dia = lista.filter((a) => !URG.includes(a.categoria));
+  const bloco = (titulo, l, cor) => `<div class="cartao"><b style="color:${cor}">${titulo}</b>${l.map((a) => `<div class="linha" ${a.numero ? `style="cursor:pointer" data-os="${a.numero}"` : ""}>
+    <div class="cresce"><b>${a.lido ? "" : "● "}${esc(a.titulo)}</b><div class="muted">${esc(a.texto)}</div></div><span class="muted">${dataHora(a.em)}</span></div>`).join("") || '<p class="muted">Nada por aqui.</p>'}</div>`;
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Avisos</h1><p class="sub">${lista.filter((a) => !a.lido).length} novo(s). <button class="btn linha2" id="lidos">Marcar todos como lidos</button></p>
+    ${bloco("Precisam de atenção", urg, "#C2410C")}${bloco("Dia a dia", dia, "var(--tinta)")}`;
+  document.querySelectorAll("[data-os]").forEach((d) => d.onclick = () => location.hash = "#os/" + d.dataset.os);
+  $("#lidos").onclick = () => acao(() => mudar("avisos", "lido=eq.false", { lido: true, notificado: true }), "Avisos marcados como lidos.");
+}
+
+// ======================= Gráficos =======================
+async function graficos() {
+  if (!pode("graficos")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
+  const [todas, unidades] = await Promise.all([ler("ordens", "order=numero").then((l) => l.map((o) => o.dados)), ler("unidades", "order=nome")]);
+  let meses = 12, uni = "";
+  const CORES = ["#1877F2", "#F47230", "#2E9E4F", "#8B5CF6", "#E0A800", "#94A3B8", "#0EA5E9", "#DB2777"];
+  const barras = (titulo, pares, sufixo = "OS") => { const max = Math.max(1, ...pares.map((p) => p[1])), tot = pares.reduce((s, p) => s + p[1], 0);
+    return `<div class="cartao"><b>${titulo}</b>${pares.length ? pares.map(([n, v], i) => `<div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+      <div style="width:200px;font-size:14px">${esc(n)}</div><div style="flex:1;background:#EEF1F6;border-radius:6px"><div style="width:${(v / max) * 100}%;background:${CORES[i % CORES.length]};height:14px;border-radius:6px"></div></div>
+      <div style="width:110px;text-align:right;font-size:13px">${v} ${sufixo}${tot ? ` · ${Math.round((v / tot) * 100)}%` : ""}</div></div>`).join("") : '<p class="muted">Sem dados no período.</p>'}</div>`; };
+  const contar = (l, f) => Object.entries(l.reduce((m, o) => { [].concat(f(o)).filter(Boolean).forEach((k) => m[k] = (m[k] || 0) + 1); return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const pintar = () => {
+    const desde = meses ? Date.now() - meses * 30.4 * DIA : 0;
+    const l = todas.filter((o) => o.data >= desde && (!uni || o.unidadeId === uni));
+    const porMes = {}; l.forEach((o) => { const d = new Date(o.data); const k = `${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; porMes[k] = (porMes[k] || 0) + 1; });
+    const abertas = l.filter((o) => o.status !== "Entregue").length;
+    $("#gr").innerHTML = `<div class="grade" style="grid-template-columns:repeat(4,1fr)">${[["OS no período", l.length], ["Na oficina agora", abertas], ["Corretivas", l.filter((o) => o.tipo === "Corretiva").length], ["Preventivas", l.filter((o) => o.tipo === "Preventiva").length]]
+      .map(([r, v]) => `<div class="cartao" style="text-align:center"><div style="font-size:30px;font-weight:800;color:var(--azul)">${v}</div><div class="muted">${r}</div></div>`).join("")}</div>
+      ${barras("OS por mês", Object.entries(porMes))}
+      ${barras("O que mais quebra", contar(l.filter((o) => o.tipo === "Corretiva"), (o) => o.categoria).slice(0, 8))}
+      ${barras("Peças mais trocadas", contar(l, (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])].map((p) => p.nome)).slice(0, 8), "vez(es)")}
+      ${barras("Modelos que mais entram", contar(l, (o) => o.aeronave).slice(0, 8))}
+      ${barras("Etapa atual das OS abertas", contar(l.filter((o) => o.status !== "Entregue"), (o) => (STATUS[o.status] || [o.status])[0]))}
+      ${barras("Por unidade", contar(l, (o) => o.unidadeNome))}`;
+  };
+  $("#conteudo").innerHTML = `<h1>Gráficos</h1><div class="abas" id="per">${[[3, "3 meses"], [6, "6 meses"], [12, "12 meses"], [0, "Tudo"]].map(([v, r]) => `<button class="aba ${v === meses ? "ativa" : ""}" data-m="${v}">${r}</button>`).join("")}</div>
+    <div class="abas" id="uns"><button class="aba ativa" data-u="">Todas as unidades</button>${unidades.map((u) => `<button class="aba" data-u="${u.id}">${esc(u.nome)}</button>`).join("")}</div><div id="gr"></div>`;
+  document.querySelectorAll("[data-m]").forEach((b) => b.onclick = () => { meses = Number(b.dataset.m); document.querySelectorAll("[data-m]").forEach((x) => x.classList.toggle("ativa", x === b)); pintar(); });
+  document.querySelectorAll("[data-u]").forEach((b) => b.onclick = () => { uni = b.dataset.u; document.querySelectorAll("[data-u]").forEach((x) => x.classList.toggle("ativa", x === b)); pintar(); });
+  pintar();
+}
+
+// ======================= Plugins (pedido do ADM) =======================
+// Mesmo identificador que o app gera para o pedido (UUID do tipo 3 de "empresa|plugin|em")
+function md5(bytes) {
+  const K = [], S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0;
+  const n = bytes.length, total = ((n + 8 >> 6) + 1) * 64, m = new Uint8Array(total); m.set(bytes); m[n] = 0x80;
+  const dv = new DataView(m.buffer); dv.setUint32(total - 8, (n * 8) >>> 0, true); dv.setUint32(total - 4, Math.floor(n / 2 ** 29), true);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let o = 0; o < total; o += 64) {
+    let A = a0, B = b0, C = c0, D = d0;
+    for (let i = 0; i < 64; i++) {
+      let F, g; const r = i >> 4;
+      if (r === 0) { F = (B & C) | (~B & D); g = i; } else if (r === 1) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+      else if (r === 2) { F = B ^ C ^ D; g = (3 * i + 5) % 16; } else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+      F = (F + A + K[i] + dv.getUint32(o + g * 4, true)) >>> 0; A = D; D = C; C = B;
+      const s = S[r * 4 + (i % 4)]; B = (B + ((F << s) | (F >>> (32 - s)))) >>> 0;
+    }
+    a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+  }
+  const out = new Uint8Array(16), ov = new DataView(out.buffer); [a0, b0, c0, d0].forEach((x, i) => ov.setUint32(i * 4, x, true)); return out;
+}
+function uuidV3(texto) {
+  const h = md5(new TextEncoder().encode(texto)); h[6] = (h[6] & 0x0f) | 0x30; h[8] = (h[8] & 0x3f) | 0x80;
+  const x = [...h].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+async function meusPlugins() {
+  const st = await ler("plugins");
+  const status = Object.fromEntries(st.map((p) => [p.plugin, p.status]));
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Plugins</h1><p class="sub">Recursos extras. Peça e a SYNCRONAG libera para a sua empresa.</p>
+    ${CATALOGO.map(([id, nome, desc, pronto]) => { const s = status[id];
+      return `<div class="cartao ${s === "Ativo" ? "" : ""}"><div class="linha" style="border:0;padding:0"><div class="cresce"><b>${esc(nome)}</b> ${s === "Ativo" ? '<span class="selo s-trabalho">Ativo</span>' : s === "Pendente" ? '<span class="selo s-aguardando">Pedido enviado</span>' : !pronto ? '<span class="selo s-entregue">Em breve</span>' : ""}
+        <div class="muted" style="margin-top:4px">${esc(desc)}</div></div>
+        ${pronto && s !== "Ativo" && s !== "Pendente" && pode("plugins") ? `<button class="btn" data-p="${id}">Tenho interesse</button>` : ""}</div></div>`; }).join("")}`;
+  document.querySelectorAll("[data-p]").forEach((b) => b.onclick = () => { const id = b.dataset.p, nome = CATALOGO.find((c) => c[0] === id)[1];
+    acao(async () => {
+      const em = Date.now(), e = estado.eu.empresa;
+      const ja = st.find((p) => p.plugin === id);
+      ja ? await mudar("plugins", `empresa=eq.${e}&plugin=eq.${id}`, { status: "Pendente" }) : await criar("plugins", { empresa: e, plugin: id, status: "Pendente" });
+      await criar("pedidos_plugin", { id: uuidV3(`${e}|${id}|${em}`), empresa: e, empresa_nome: estado.empresa.nome, plugin: id, status: "Pendente", pedido_por: estado.eu.nome, em, respondido_por: "", respondido_em: 0 });
+      await auditarAqui("Pediu o plugin " + nome);
+    }, "Pedido enviado. A SYNCRONAG vai avaliar."); });
+}
+
+// ======================= Configurações =======================
+async function config() {
+  const [unidades] = await Promise.all([ler("unidades", "order=nome")]);
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Configurações</h1>
+    <div class="cartao"><div class="kv"><div>Empresa</div><div>${esc(estado.empresa.nome)}</div><div>Seu nome</div><div>${esc(estado.eu.nome)}</div><div>Usuário</div><div>${esc(estado.eu.login)}</div></div>
+      <p class="muted">Nome da empresa e o seu perfil são alterados pela SYNCRONAG.</p></div>
+    ${pode("tecnicos") ? `<div class="cartao"><b>Unidades</b>${unidades.map((u) => `<div class="linha">${esc(u.nome)}</div>`).join("")}
+      <div style="display:flex;gap:8px;margin-top:10px"><input id="novaUni" placeholder="Nome da nova unidade" style="flex:1;padding:10px 12px;border:1.5px solid #C7CCD6;border-radius:10px"><button class="btn" id="criarUni">Criar unidade</button></div>
+      <p class="muted"><a href="#tecnicos">Técnicos ›</a></p></div>` : ""}
+    ${pode("regras") ? `<div class="cartao"><b>Regras da oficina</b><p class="muted">Prazos, categorias de problema e checklist da preventiva.</p><a class="btn" href="#regras" style="text-decoration:none;display:inline-block">Abrir regras</a></div>` : ""}
+    <div class="cartao"><b>Trocar minha senha</b><div class="dois" style="margin-top:10px"><label class="campo">Senha atual<input id="atual" type="password"></label><label class="campo">Nova senha (mín. 6)<input id="nova" type="password"></label></div>
+      <button class="btn" id="trocar">Trocar senha</button></div>`;
+  if ($("#criarUni")) $("#criarUni").onclick = () => { const n = $("#novaUni").value.trim();
+    acao(async () => {
+      if (n.length < 2) throw new Error("Digite o nome da unidade.");
+      if (unidades.some((u) => normalizar(u.nome) === normalizar(n))) throw new Error("Já existe uma unidade com esse nome.");
+      await criar("unidades", { id: crypto.randomUUID(), empresa: estado.eu.empresa, nome: n }); await auditarAqui("Criou a unidade " + n);
+    }, `Unidade ${n} criada.`); };
+  $("#trocar").onclick = () => acao(() => funcao("trocar_minha_senha", { atual: $("#atual").value, nova: $("#nova").value }), "Senha trocada.");
+}
+
+async function regrasTela() {
+  if (!pode("regras")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
+  const rg = await regrasDaOficina();
+  $("#conteudo").innerHTML = msgHtml() + `<p class="muted"><a href="#config">‹ Configurações</a></p><h1>Regras da oficina</h1>
+    <div class="cartao"><div class="dois"><label class="campo">OS atrasada depois de (dias úteis, 1–60)<input id="atraso" type="number" value="${rg.prazoAtraso}"></label>
+      <label class="campo">Conta como retorno se voltar em até (dias, 1–365)<input id="ret" type="number" value="${rg.retornoDias}"></label></div></div>
+    <div class="cartao"><b>Categorias de problema</b><p class="muted">Uma por linha: <i>Categoria: o que verificar, separado, por vírgula</i></p>
+      <textarea id="cats" rows="10" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${esc(Object.entries(rg.categorias).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n"))}</textarea></div>
+    <div class="cartao"><b>Checklist da preventiva</b><p class="muted">Um item por linha.</p>
+      <textarea id="chk" rows="8" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${esc(rg.checklist.join("\n"))}</textarea></div>
+    <button class="btn" id="salvar">Salvar regras</button>`;
+  $("#salvar").onclick = () => acao(async () => {
+    const prazoAtraso = parseInt($("#atraso").value), retornoDias = parseInt($("#ret").value);
+    if (!(prazoAtraso >= 1 && prazoAtraso <= 60)) throw new Error("O prazo de atraso precisa ser de 1 a 60 dias úteis.");
+    if (!(retornoDias >= 1 && retornoDias <= 365)) throw new Error("O prazo de retorno precisa ser de 1 a 365 dias.");
+    const categorias = {}, ordem = [];
+    $("#cats").value.split("\n").map((l) => l.trim()).filter(Boolean).forEach((l) => { const [k, ...r] = l.split(":"); const nome = k.trim(); if (!nome) return;
+      ordem.push(nome); categorias[nome] = r.join(":").split(",").map((x) => x.trim()).filter(Boolean); });
+    if (!ordem.length) throw new Error("Deixe pelo menos uma categoria de problema.");
+    const checklist = $("#chk").value.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (!checklist.length) throw new Error("Deixe pelo menos um item no checklist.");
+    const valor = { prazoAtraso, retornoDias, ordem, categorias, checklist };
+    rg.existe ? await mudar("config", "chave=eq.regras", { valor }) : await criar("config", { empresa: estado.eu.empresa, chave: "regras", valor });
+    await auditarAqui("Alterou as regras da oficina pelo painel web");
+  }, "Regras salvas. O app recebe na próxima sincronização.");
 }
 
 async function tecnicos() {
