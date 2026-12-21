@@ -26,6 +26,8 @@
   h1 { font-size:26px; margin:0 0 4px; }
   .sub { color:var(--cinza); margin:0 0 18px; }
   .cartao { background:#fff; border:1px solid var(--linha); border-radius:14px; padding:18px 20px; margin-bottom:14px; }
+  .cartao.atencao { border-left:5px solid #f08c00; background:#fff8ec; }
+  .contador:not(:empty) { background:#e8590c; color:#fff; border-radius:10px; padding:1px 8px; font-size:12px; font-weight:700; margin-left:6px; }
   .grade { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:16px; }
   .pasta { background:#fff; border:1px solid var(--linha); border-radius:14px; padding:18px; cursor:pointer; text-align:center; }
   .pasta:hover { box-shadow:0 6px 20px rgba(14,17,22,.08); }
@@ -187,7 +189,7 @@ function iniciar() {
   const s = sessao.get();
   if (!s) return telaLogin();
   estado.eu = s.perfil; estado.empresa = s.empresa;
-  if (!location.hash) location.hash = estado.eu.papel === "SUPORTE" ? "#clientes" : "#andamento";
+  if (!location.hash) location.hash = estado.eu.papel === "SUPORTE" ? "#notificacoes" : "#andamento";
   desenhar();
 }
 window.onhashchange = () => desenhar();
@@ -196,10 +198,10 @@ const pode = (p) => estado.eu.papel === "SUPORTE" || (estado.eu.papel === "ADM" 
 function menu() {
   const eu = estado.eu, h = location.hash;
   const itens = eu.papel === "SUPORTE"
-    ? [["#clientes", "Clientes"], ["#nova", "Nova empresa"], ["#plugins", "Plugins"], ["#pedidos", "Pedidos e bloqueios"]]
+    ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"]]
     : [["#andamento", "OS em andamento"], ["#registros", "Registros"],
        ...(pode("tecnicos") ? [["#tecnicos", "Técnicos"]] : []), ...(pode("auditoria") ? [["#auditoria", "Auditoria"]] : [])];
-  return itens.map(([k, r]) => `<a href="${k}" class="${h.startsWith(k) ? "ativo" : ""}">${r}</a>`).join("");
+  return itens.map(([k, r]) => `<a href="${k}" class="${h.startsWith(k) ? "ativo" : ""}">${r}${k === "#notificacoes" ? ' <span id="contador" class="contador"></span>' : ""}</a>`).join("");
 }
 
 async function desenhar() {
@@ -210,8 +212,10 @@ async function desenhar() {
   <header><img src="../logo.png" alt=""><span class="marca">SYNCRONAG</span><span class="quem">${quem}</span><button id="sair">Sair</button></header>
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
+  if (eu.papel === "SUPORTE") contarNotificacoes();
   const [rota, arg] = location.hash.slice(1).split("/");
-  const telas = { clientes, cliente, nova, plugins, pedidos, andamento, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
+  // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
 }
@@ -380,14 +384,41 @@ async function nova() {
   };
 }
 
-async function plugins() {
-  const ped = await ler("pedidos_plugin", "order=em.desc");
-  const pend = ped.filter((p) => p.status === "Pendente");
-  $("#conteudo").innerHTML = msgHtml() + `<h1>Plugins</h1><p class="sub">Pedidos dos clientes. Para ligar sem pedido, abra o cliente → Plugins.</p>
-    <div class="cartao"><b>Aguardando</b>${pend.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.empresa_nome)} · ${esc(PLUGINS.find(([x]) => x === p.plugin)?.[1] || p.plugin)}</b><div class="muted">Pedido por ${esc(p.pedido_por)} em ${dataHora(p.em)}</div></div>
+// Tudo o que pede atenção do suporte, num lugar só
+async function buscarNotificacoes() {
+  const [ped, exc, travados, erros] = await Promise.all([
+    ler("pedidos_plugin", "order=em.desc"),
+    ler("pedidos_exclusao", "concluido_em=eq.0&order=em.desc"),
+    ler("perfis", "travado=eq.true&excluido=eq.false"),
+    ler("perfis", "travado=eq.false&excluido=eq.false&falhas=gt.0"),
+  ]);
+  return { ped, pend: ped.filter((p) => p.status === "Pendente"), exc, travados, erros };
+}
+
+async function contarNotificacoes() {
+  try {
+    const n = await buscarNotificacoes();
+    const total = n.pend.length + n.exc.length + n.travados.length;
+    const el = $("#contador"); if (el) el.textContent = total ? String(total) : "";
+  } catch (e) { /* o contador é só um extra */ }
+}
+
+const PAPEL = { ADM: "Administrador", TECNICO: "Técnico", SUPORTE: "Suporte" };
+
+async function notificacoes() {
+  const { ped, pend, exc, travados, erros } = await buscarNotificacoes();
+  const nomePlugin = (id) => PLUGINS.find(([x]) => x === id)?.[1] || id;
+  const urgentes = pend.length + exc.length + travados.length;
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Notificações</h1>
+    <p class="sub">${urgentes ? `${urgentes} item(ns) aguardando você.` : "Tudo em dia: nada aguardando."} Alertas importantes dos clientes: plugins, senhas e pedidos de exclusão.</p>
+    <div class="cartao ${pend.length ? "atencao" : ""}"><b>Pedidos de plugin</b>${pend.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.empresa_nome)} · ${esc(nomePlugin(p.plugin))}</b><div class="muted">Pedido por ${esc(p.pedido_por)} em ${dataHora(p.em)}</div></div>
       <button class="btn" data-ok="${p.id}">Liberar</button><button class="btn perigo" data-nao="${p.id}">Recusar</button></div>`).join("") || '<p class="muted">Nenhum pedido aguardando.</p>'}</div>
-    <div class="cartao"><b>Respondidos</b>${ped.filter((p) => p.status !== "Pendente").slice(0, 50).map((p) => `<div class="linha"><div class="cresce">${esc(p.empresa_nome)} · ${esc(p.plugin)} · ${esc(p.status)}<div class="muted">por ${esc(p.respondido_por)} em ${dataHora(p.respondido_em)}</div></div></div>`).join("") || '<p class="muted">Nenhum.</p>'}</div>`;
-  const responder = (id, aprovar) => { const p = ped.find((x) => x.id === id); const nome = PLUGINS.find(([x]) => x === p.plugin)?.[1] || p.plugin;
+    <div class="cartao ${travados.length ? "atencao" : ""}"><b>Senhas travadas</b><p class="muted">Erraram a senha vezes demais e não conseguem entrar.</p>${travados.map((u) => `<div class="linha"><div class="cresce"><b>${esc(u.nome)}</b> · ${esc(PAPEL[u.papel] || u.papel)} · ${esc(u.empresa)}</div><button class="btn linha2" data-dest="${u.id}">Destravar</button></div>`).join("") || '<p class="muted">Ninguém travado.</p>'}</div>
+    <div class="cartao ${exc.length ? "atencao" : ""}"><b>Pedidos de exclusão de conta</b>${exc.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.nome)} · ${esc(p.empresa_nome)}</b><div class="muted">Contato: ${esc(p.contato)}${p.motivo ? " · " + esc(p.motivo) : ""} · ${dataHora(p.em)}. Confirme com a pessoa antes.</div></div><button class="btn perigo" data-exc="${p.id}">Concluir exclusão</button></div>`).join("") || '<p class="muted">Nenhum pedido aguardando.</p>'}</div>
+    <div class="cartao"><b>Senha errada recentemente</b><p class="muted">Ainda conseguem entrar; só para acompanhar.</p>${erros.map((u) => `<div class="linha"><div class="cresce">${esc(u.nome)} · ${esc(PAPEL[u.papel] || u.papel)} · ${esc(u.empresa)}<div class="muted">${u.falhas} tentativa(s) errada(s) seguidas</div></div></div>`).join("") || '<p class="muted">Nenhuma.</p>'}</div>
+    <div class="cartao"><b>Plugins respondidos</b>${ped.filter((p) => p.status !== "Pendente").slice(0, 50).map((p) => `<div class="linha"><div class="cresce">${esc(p.empresa_nome)} · ${esc(nomePlugin(p.plugin))} · ${esc(p.status)}<div class="muted">por ${esc(p.respondido_por)} em ${dataHora(p.respondido_em)}</div></div></div>`).join("") || '<p class="muted">Nenhum.</p>'}
+      <p class="muted">Para ligar um plugin sem pedido, abra o cliente → Plugins.</p></div>`;
+  const responder = (id, aprovar) => { const p = ped.find((x) => x.id === id); const nome = nomePlugin(p.plugin);
     acao(async () => {
       await mudar("pedidos_plugin", "id=eq." + id, { status: aprovar ? "Ativo" : "Recusado", respondido_por: estado.eu.nome, respondido_em: Date.now() });
       const ja = await ler("plugins", `empresa=eq.${p.empresa}&plugin=eq.${p.plugin}`);
@@ -399,15 +430,8 @@ async function plugins() {
     }, aprovar ? "Plugin liberado." : "Pedido recusado."); };
   document.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => responder(b.dataset.ok, true));
   document.querySelectorAll("[data-nao]").forEach((b) => b.onclick = () => responder(b.dataset.nao, false));
-}
-
-async function pedidos() {
-  const [exc, adms] = await Promise.all([ler("pedidos_exclusao", "concluido_em=eq.0&order=em.desc"), ler("perfis", "papel=eq.ADM&travado=eq.true")]);
-  $("#conteudo").innerHTML = msgHtml() + `<h1>Pedidos e bloqueios</h1>
-    <div class="cartao"><b>Pedidos de exclusão de conta</b>${exc.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.nome)} · ${esc(p.empresa_nome)}</b><div class="muted">Contato: ${esc(p.contato)}${p.motivo ? " · " + esc(p.motivo) : ""} · ${dataHora(p.em)}. Confirme com a pessoa antes.</div></div><button class="btn perigo" data-exc="${p.id}">Concluir exclusão</button></div>`).join("") || '<p class="muted">Nenhum pedido aguardando.</p>'}</div>
-    <div class="cartao"><b>Administradores travados</b>${adms.map((u) => `<div class="linha"><div class="cresce">${esc(u.nome)} · ${esc(u.empresa)}</div><button class="btn linha2" data-dest="${u.id}">Destravar</button></div>`).join("") || '<p class="muted">Nenhum administrador travado.</p>'}</div>`;
   document.querySelectorAll("[data-exc]").forEach((b) => b.onclick = () => { if (confirm("Concluir a exclusão? O login e o contato são apagados; as OS ficam.")) acao(() => funcao("excluir_conta", { pedido: b.dataset.exc }), "Exclusão concluída."); });
-  document.querySelectorAll("[data-dest]").forEach((b) => b.onclick = () => { const u = adms.find((x) => x.id === b.dataset.dest);
+  document.querySelectorAll("[data-dest]").forEach((b) => b.onclick = () => { const u = travados.find((x) => x.id === b.dataset.dest);
     acao(async () => { await mudar("perfis", "id=eq." + u.id, { falhas: 0, espera_ate: 0, travado: false }); await auditar(u.empresa, "Suporte destravou " + u.nome); }, "Destravado."); });
 }
 
