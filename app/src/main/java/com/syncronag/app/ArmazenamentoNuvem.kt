@@ -149,7 +149,7 @@ class ArmazenamentoNuvem(
 internal object Sincronia {
 
     val TABELAS = listOf("empresas", "unidades", "perfis", "ordens", "estoque", "movimentos", "avisos",
-        "auditoria", "config", "plugins", "pedidos_plugin", "pedidos_exclusao")
+        "auditoria", "config", "plugins", "pedidos_plugin", "pedidos_exclusao", "clientes")
 
     /** Identidade de cada linha (para trocar a versão antiga pela nova). */
     fun chaveDaLinha(t: String, l: JSONObject): String = when (t) {
@@ -207,6 +207,12 @@ internal object Sincronia {
                     .put("serie", o.optString("serie")).put("cliente", o.optString("cliente")).put("dados", o),
                     existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))) +
                     arquivos.map { JSONObject().put("tipo", "arquivo").put("tabela", "fotos").put("empresa", e).put("nome", it) }
+            }
+            // Clientes e frota: uma linha por cliente (a frota vai junto, no JSON)
+            chave.startsWith(K_CLIENTES) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (c, existia) ->
+                criarOuMudar("clientes", JSONObject().put("id", c.getString("id")).put("empresa", emp(K_CLIENTES))
+                    .put("nome", c.optString("nome")).put("dados", c),
+                    existia, "id=eq.${c.getString("id")}", listOf("id", "empresa"))
             }
             chave.startsWith(K_UNIDADES) -> mudadosComEstado(antigo, novo) { it.optString("id") }.map { (u, existia) ->
                 criarOuMudar("unidades", JSONObject().put("id", u.getString("id")).put("empresa", emp(K_UNIDADES)).put("nome", u.getString("nome")),
@@ -320,6 +326,7 @@ internal object Sincronia {
                 .put("travado", it.optBoolean("travado")).put("excluido", it.optBoolean("excluido"))
                 .put("permissoes", it.optJSONObject("permissoes") ?: JSONObject())
         }
+        porEmpresa(K_CLIENTES, linhas("clientes")) { it.getJSONObject("dados") }
         porEmpresa(K_ORDENS, linhas("ordens").sortedBy { it.optInt("numero") }) { it.getJSONObject("dados") }
         porEmpresa(K_ESTOQUE, linhas("estoque")) {
             JSONObject().put("id", it.getString("id")).put("unidade", it.getString("unidade")).put("nome", it.getString("nome"))

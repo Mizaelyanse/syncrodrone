@@ -60,6 +60,7 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
         novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}", CategoriaAviso.RETORNO)
     }
     auditar(s, "Registrou a OS (${os.cliente} — ${os.aeronave}, ${unidade.nome})", numero)
+    cadastrarDaOs(s, nova) // plugin Clientes e frota: cliente/equipamento novos entram no cadastro
     return numero
 }
 

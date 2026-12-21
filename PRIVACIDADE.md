@@ -23,7 +23,8 @@ O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvol
 **Ordens de serviço (registradas pela oficina):**
 - nome e telefone/WhatsApp do cliente da oficina;
 - modelo e frota / número de série do equipamento, problema, peças, serviço executado e tempos de mão de obra;
-- fotos do equipamento tiradas pela oficina;
+- fotos do equipamento tiradas pela oficina (somente com o plugin Fotos na OS);
+- com o plugin Clientes e frota: cadastro do cliente da oficina (nome ou razão social, CPF/CNPJ, telefone, e-mail, endereço e observações, todos opcionais exceto o nome) e os equipamentos dele (modelo, frota/número de série e ano);
 - assinatura feita na tela por quem retira o equipamento, e a assinatura eletrônica do técnico (feita com a senha dele);
 - nome e CPF de quem retira o equipamento e, quando não é o proprietário, o nome do proprietário em nome de quem retira (para comprovar a retirada);
 - histórico de andamento, edições e versões anteriores (auditoria).

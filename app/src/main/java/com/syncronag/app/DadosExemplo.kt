@@ -48,6 +48,9 @@ internal fun Servidor.semear(ctx: Context?) {
     )
     dados.gravar(K_EMPRESAS to empresas.toString())
     semearOrdens(empresas.getJSONObject("oficinademo").getString("nome"), ctx)
+    // Demonstração com os plugins de fotos e de clientes ligados
+    definirStatusPlugin("oficinademo", PLUGIN_FOTOS, StatusPlugin.Ativo)
+    definirStatusPlugin("oficinademo", PLUGIN_CLIENTES, StatusPlugin.Ativo)
     logoExemplo("oficinademo", ctx)
 }
 

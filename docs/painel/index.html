@@ -155,7 +155,7 @@ const PERMISSOES = [
   ["tecnicos", "Técnicos e unidades"], ["estoque", "Estoque (cadastrar peças, preços)"], ["financeiro", "Financeiro (orçamentos, cobrança, valor da hora)"],
   ["graficos", "Gráficos"], ["auditoria", "Auditoria"], ["regras", "Regras da oficina"], ["planilhas", "Exportar planilhas"], ["plugins", "Pedir plugins"],
 ];
-const PLUGINS = [["estoque", "Estoque e Financeiro"], ["acompanhamento", "Acompanhamento do cliente"]];
+const PLUGINS = [["estoque", "Estoque e Financeiro"], ["acompanhamento", "Acompanhamento do cliente"], ["clientes", "Clientes e frota"], ["fotos", "Fotos na OS"]];
 const STATUS = {
   Recebido: ["Recebido", "aguardando"], AguardandoAutorizacao: ["Aguardando autorização", "aguardando"], AguardandoPeca: ["Aguardando peça", "aguardando"],
   Aguardando: ["Aguardando", "aguardando"], EmDiagnostico: ["Em diagnóstico", "trabalho"], EmManutencao: ["Em manutenção", "trabalho"],
@@ -240,10 +240,13 @@ async function desenhar() {
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
   if (eu.papel === "SUPORTE") contarNotificacoes();
+  if (eu.papel !== "SUPORTE") pluginsAtivos().then((a) => { if (!a.has("clientes") || document.querySelector('nav a[href="#meusclientes"]')) return;
+    const reg = [...document.querySelectorAll("nav a")].find((x) => x.getAttribute("href") === "#registros");
+    reg?.insertAdjacentHTML("afterend", `<a href="#meusclientes" class="${location.hash.startsWith("#meusclientes") ? "ativo" : ""}">Clientes e frota</a>`); }).catch(() => {});
   if (eu.papel === "ADM") ler("avisos", "lido=eq.false").then((l) => { const el = $("#contador"); if (el) el.textContent = l.length || ""; }).catch(() => {});
   const [rota, arg] = location.hash.slice(1).split("/");
   // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
-  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
 }
@@ -510,8 +513,8 @@ const CHECKLIST_PADRAO = ["Limpeza geral", "Fixações e parafusos", "Cabos e co
 const CATALOGO = [
   ["estoque", "Estoque e Financeiro", "Estoque de peças por unidade, baixa automática pela OS, orçamento, cobrança, pagamentos e a aba Financeiro.", true],
   ["acompanhamento", "Acompanhamento do cliente", "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha as etapas pelo celular.", true],
-  ["clientes", "Clientes e frota", "Cadastro de clientes e equipamentos: a OS se preenche sozinha.", false],
-  ["garantia", "Garantia", "Prazo de garantia por serviço e aviso quando o equipamento volta dentro da garantia.", false],
+  ["clientes", "Clientes e frota", "Cadastro de clientes (CPF/CNPJ, contatos, endereço) com a frota de cada um. Na OS, escolha o cliente e o equipamento numa lista; quem entra pela primeira vez já fica cadastrado.", true],
+  ["fotos", "Fotos na OS", "Fotos do equipamento na entrada (obrigatória ao menos uma), guardadas na nuvem da empresa. Mostra como o equipamento chegou.", true],
 ];
 const GRUPO = { Recebido: 0, AguardandoAutorizacao: 0, AguardandoPeca: 0, Aguardando: 0, EmDiagnostico: 1, EmManutencao: 1, Pronto: 2, Entregue: 3 };
 
@@ -646,7 +649,8 @@ const evento = (status, obs) => ({ status, obs, por: estado.eu.nome, em: Date.no
 async function registrar() {
   const [unidades, pessoas, rg, ativos, todas] = await Promise.all([ler("unidades", "order=nome"), ler("perfis", "ativo=eq.true&excluido=eq.false&order=nome"),
     regrasDaOficina(), pluginsAtivos(), ler("ordens", "order=numero.desc").then((l) => l.map((o) => o.dados))]);
-  const comEstoque = ativos.has("estoque");
+  const comEstoque = ativos.has("estoque"), comFotos = ativos.has("fotos"), comClientes = ativos.has("clientes");
+  const cadastro = comClientes ? (await ler("clientes", "order=nome")).map((c) => c.dados).filter((c) => c.ativo !== false) : [];
   const mecanicos = pessoas.filter((p) => p.papel === "TECNICO" || p.papel === "ADM");
   const fotos = []; // { blob, url }
   let pecas = [{ nome: "", quantidade: 1 }], semPecas = false, itensEstoque = [];
@@ -654,19 +658,20 @@ async function registrar() {
     <div class="cartao"><div class="dois">
       <label class="campo">Unidade *<select id="uni">${unidades.map((u) => `<option value="${u.id}" ${u.id === estado.eu.unidade ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}</select></label>
       <label class="campo">Frota / SN *<input id="serie" placeholder="Ao digitar, busca o histórico"></label>
-      <label class="campo">Cliente *<input id="cliente"></label>
+      <label class="campo">Cliente *${comClientes ? " (digite para buscar no cadastro)" : ""}<input id="cliente" ${comClientes ? 'list="listaClientes" autocomplete="off"' : ""}></label>
       <label class="campo">Telefone / WhatsApp * (com DDD)<input id="tel" inputmode="tel"></label>
       <label class="campo">Equipamento *<input id="equip" placeholder="Marca e modelo"></label>
       <label class="campo">Tipo de manutenção *<select id="tipo"><option value="">Escolha…</option><option value="Corretiva">Corretiva</option><option value="Preventiva">Preventiva</option></select></label>
     </div>
-    <div id="dica"></div>
+    <div id="dica"></div><div id="frotaCli"></div>
+    ${comClientes ? `<datalist id="listaClientes">${cadastro.map((c) => `<option value="${esc(c.nome)}">${esc([c.telefone, (c.frota || []).length + " equipamento(s)"].filter(Boolean).join(" · "))}</option>`).join("")}</datalist>` : ""}
     <label class="campo" id="lcat">Categoria do problema *<select id="cat"><option value="">Escolha…</option>${Object.keys(rg.categorias).map((c) => `<option>${esc(c)}</option>`).join("")}</select></label>
     <label class="campo" id="lprob">Problema / quadro apresentado *<textarea id="prob" rows="3"></textarea></label></div>
     <div class="cartao"><b>Peças trocadas</b>${comEstoque ? '<p class="muted">Estoque ativo: escolha as peças do estoque da unidade.</p>' : ""}
       <div id="pecas"></div><button class="btn linha2" id="maisPeca">+ Peça</button>
       <label style="margin-left:14px"><input type="checkbox" id="semPecas"> Nenhuma peça trocada</label></div>
-    <div class="cartao"><b>Fotos do equipamento *</b><p class="muted">Pelo menos uma. Ficam guardadas na nuvem da empresa (pasta privada).</p>
-      <input type="file" id="fotos" accept="image/jpeg,image/png" multiple><div id="miniaturas" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"></div></div>
+    ${comFotos ? `<div class="cartao"><b>Fotos do equipamento *</b><p class="muted">Pelo menos uma. Ficam guardadas na nuvem da empresa (pasta privada).</p>
+      <input type="file" id="fotos" accept="image/jpeg,image/png" multiple><div id="miniaturas" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px"></div></div>` : ""}
     <div class="cartao"><label class="campo">Mecânico responsável (assina com a senha dele) *<select id="mec">${mecanicos.map((p) => `<option value="${p.id}" ${p.id === estado.eu.id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label>
       <div id="alertas"></div><div id="erro" class="msg erro" style="display:none"></div>
       <button class="btn" id="salvar" style="width:100%;padding:14px">Assinar e salvar</button></div>`;
@@ -689,13 +694,28 @@ async function registrar() {
   $("#semPecas").onchange = (e) => { semPecas = e.target.checked; pintarPecas(); };
   const tipoMudou = () => { const prev = $("#tipo").value === "Preventiva"; $("#lcat").style.display = prev ? "none" : ""; };
   $("#tipo").onchange = tipoMudou;
+  // Cliente do cadastro: preenche o telefone e mostra a frota dele
+  const clienteEscolhido = () => cadastro.find((c) => normalizar(c.nome) === normalizar($("#cliente").value));
+  if (comClientes) $("#cliente").oninput = () => {
+    const c = clienteEscolhido();
+    if (c && c.telefone && !$("#tel").value) $("#tel").value = c.telefone;
+    $("#frotaCli").innerHTML = c && (c.frota || []).length ? `<p class="muted" style="margin:0 0 6px">Frota de ${esc(c.nome)}:</p>${c.frota.map((e, i) => `<button class="aba" data-eq="${i}" style="margin:0 6px 8px 0">${esc(e.modelo)} · ${esc(e.serie)}</button>`).join("")}`
+      : c ? "" : $("#cliente").value.trim().length >= 2 ? '<p class="muted">Cliente novo: entra no cadastro quando a OS for salva.</p>' : "";
+    document.querySelectorAll("[data-eq]").forEach((b) => b.onclick = () => { const e = c.frota[b.dataset.eq]; $("#equip").value = e.modelo; $("#serie").value = e.serie; });
+  };
   // Frota / SN conhecida: oferece preencher o resto
   $("#serie").onchange = () => {
-    const s = normalizar($("#serie").value), ant = s && todas.find((o) => normalizar(o.serie) === s);
+    const sn = normalizar($("#serie").value);
+    const dono = sn && cadastro.find((c) => (c.frota || []).some((e) => normalizar(e.serie) === sn));
+    if (dono) { const e = dono.frota.find((x) => normalizar(x.serie) === sn);
+      $("#dica").innerHTML = `<div class="msg ok">Equipamento cadastrado: ${esc(e.modelo)} · ${esc(dono.nome)}. <button class="btn linha2" id="preencher">Preencher</button></div>`;
+      $("#preencher").onclick = () => { $("#cliente").value = dono.nome; $("#tel").value = dono.telefone || $("#tel").value; $("#equip").value = e.modelo; $("#dica").innerHTML = ""; };
+      return; }
+    const s = sn, ant = s && todas.find((o) => normalizar(o.serie) === s);
     $("#dica").innerHTML = ant ? `<div class="msg ok">Este equipamento já passou pela oficina (OS nº ${os4(ant.numero)}, ${esc(ant.cliente)} — ${esc(ant.aeronave)}). <button class="btn linha2" id="preencher">Preencher</button></div>` : "";
     if (ant) $("#preencher").onclick = () => { $("#cliente").value = ant.cliente; $("#tel").value = ant.telefone || ""; $("#equip").value = ant.aeronave; $("#dica").innerHTML = ""; };
   };
-  $("#fotos").onchange = async (e) => {
+  if (comFotos) $("#fotos").onchange = async (e) => {
     for (const f of e.target.files) { const blob = await reduzirFoto(f); fotos.push({ blob, url: URL.createObjectURL(blob) }); }
     e.target.value = "";
     $("#miniaturas").innerHTML = fotos.map((f, i) => `<div style="position:relative"><img src="${f.url}" style="width:120px;height:90px;object-fit:cover;border-radius:10px"><button class="btn perigo" data-rf="${i}" style="position:absolute;top:4px;right:4px;padding:2px 8px">×</button></div>`).join("");
@@ -712,7 +732,7 @@ async function registrar() {
       : !v.tipo ? "Escolha: preventiva ou corretiva." : v.tipo === "Corretiva" && !v.categoria ? "Escolha a categoria do problema."
       : v.tipo === "Corretiva" && !v.problema ? "Descreva o problema ou quadro apresentado."
       : !semPecas && (!lista.length || lista.some((p) => !p.nome)) ? 'Preencha o nome de todas as peças ou marque "Nenhuma peça trocada".'
-      : !fotos.length ? "Adicione pelo menos uma foto do equipamento." : null;
+      : comFotos && !fotos.length ? "Adicione pelo menos uma foto do equipamento." : null;
     const mostrar = (m) => { $("#erro").style.display = m ? "block" : "none"; $("#erro").textContent = m || ""; };
     if (erro) return mostrar(erro);
     try { if (comEstoque) conferirPecas(itensEstoque, lista); } catch (e) { return mostrar(e.message); }
@@ -743,6 +763,7 @@ async function registrar() {
         if (comEstoque) await baixarPecas(itensEstoque, lista, numero, uni.nome);
         for (const a of alertas) await novoAviso(numero, `⚠ ${a.titulo} · OS nº ${os4(numero)}`, `${v.cliente} — ${v.aeronave} série ${v.serie}: ${a.texto}`, "retorno");
         await auditarAqui(`Registrou a OS (${v.cliente} — ${v.aeronave}, ${uni.nome}) pelo painel web`, numero);
+        if (comClientes) await cadastrarDaOs(o, cadastro);
         $("#conteudo").innerHTML = `<div class="cartao" style="text-align:center;padding:48px">
           <div style="font-size:64px;color:var(--verde)">✓</div><h1 style="color:var(--verde)">OS registrada com sucesso</h1>
           <p class="sub">OS nº ${os4(numero)} · ${esc(v.cliente)} · ${esc(v.aeronave)}</p>
@@ -1071,6 +1092,108 @@ async function regrasTela() {
     rg.existe ? await mudar("config", "chave=eq.regras", { valor }) : await criar("config", { empresa: estado.eu.empresa, chave: "regras", valor });
     await auditarAqui("Alterou as regras da oficina pelo painel web");
   }, "Regras salvas. O app recebe na próxima sincronização.");
+}
+
+// ======================= Clientes e frota (plugin) =======================
+function cpfValido(c) {
+  const d = (c || "").replace(/\D/g, "").split("").map(Number);
+  if (d.length !== 11 || d.every((x) => x === d[0])) return false;
+  const dv = (n) => { const r = d.slice(0, n).reduce((s, x, i) => s + x * (n + 1 - i), 0) * 10 % 11; return r === 10 ? 0 : r; };
+  return dv(9) === d[9] && dv(10) === d[10];
+}
+const fmtCpf = (c) => { const n = (c || "").replace(/\D/g, ""); return n.length === 11 ? `${n.slice(0, 3)}.${n.slice(3, 6)}.${n.slice(6, 9)}-${n.slice(9)}` : c; };
+const digitos = (t) => (t || "").replace(/\D/g, "");
+async function gravarCliente(c, novo) {
+  novo ? await criar("clientes", { id: c.id, empresa: estado.eu.empresa, nome: c.nome, dados: c })
+    : await mudar("clientes", "id=eq." + c.id, { nome: c.nome, dados: c });
+}
+// Igual ao app: cliente e equipamento novos da OS entram no cadastro sozinhos
+async function cadastrarDaOs(o, cadastro) {
+  const tel = digitos(o.telefone);
+  const dono = cadastro.find((c) => (c.frota || []).some((e) => normalizar(e.serie) === normalizar(o.serie)));
+  let c = dono || cadastro.find((c) => normalizar(c.nome) === normalizar(o.cliente) || (tel.length >= 10 && digitos(c.telefone) === tel));
+  const novo = !c;
+  if (novo) { c = { id: crypto.randomUUID(), nome: o.cliente, documento: "", telefone: o.telefone, email: "", endereco: "", obs: "", ativo: true, criadoEm: Date.now(), frota: [] };
+    await auditarAqui(`Cadastrou o cliente ${c.nome} (pela OS)`); }
+  let mudou = novo;
+  if (!dono && o.serie && !(c.frota || []).some((e) => normalizar(e.serie) === normalizar(o.serie))) {
+    c = { ...c, frota: [...(c.frota || []), { id: crypto.randomUUID(), modelo: o.aeronave, serie: o.serie, ano: "", obs: "" }] }; mudou = true;
+    await auditarAqui(`Adicionou ${o.aeronave} (${o.serie}) à frota de ${c.nome} (pela OS)`);
+  }
+  if (mudou) await gravarCliente(c, novo);
+}
+
+async function meusClientes(id) {
+  if (!(await pluginsAtivos()).has("clientes")) throw new Error("O plugin Clientes e frota não está ativo. Peça em Plugins.");
+  const [linhas, ordens] = await Promise.all([ler("clientes", "order=nome"), ler("ordens", "order=numero.desc").then((l) => l.map((o) => o.dados))]);
+  const todos = linhas.map((l) => l.dados), ativos = todos.filter((c) => c.ativo !== false);
+  if (id) return fichaCliente(id === "novo" ? null : todos.find((c) => c.id === id), todos, ordens);
+  const doCliente = (c) => ordens.filter((o) => normalizar(o.cliente) === normalizar(c.nome) || (c.frota || []).some((e) => normalizar(e.serie) === normalizar(o.serie)));
+  $("#conteudo").innerHTML = msgHtml() + `<div style="display:flex;align-items:center"><h1 style="flex:1">Clientes e frota</h1><a class="btn" href="#meusclientes/novo" style="text-decoration:none">+ Novo cliente</a></div>
+    <p class="sub">Clientes novos também entram sozinhos ao registrar uma OS.</p>
+    <input id="b" placeholder="Buscar nome, CPF/CNPJ, telefone ou frota" style="width:100%;padding:8px 10px;border:1px solid #ABABAB;border-radius:2px;margin-bottom:10px">
+    <div class="planilha"><div class="pl-titulo">Clientes</div><table class="xl"><tr><th class="n"></th><th>Cliente</th><th>CPF / CNPJ</th><th>Telefone</th><th class="num">Equip.</th><th class="num">OS</th><th>Última visita</th></tr><tbody id="t"></tbody></table></div>`;
+  const pintar = () => {
+    const b = normalizar($("#b").value), d = digitos($("#b").value);
+    const l = ativos.filter((c) => !b || normalizar(c.nome).includes(b) || (d.length >= 3 && (digitos(c.documento).includes(d) || digitos(c.telefone).includes(d)))
+      || (c.frota || []).some((e) => normalizar(e.serie).includes(b) || normalizar(e.modelo).includes(b)));
+    $("#t").innerHTML = l.map((c, i) => { const os = doCliente(c);
+      return `<tr class="clicavel" data-c="${c.id}"><td class="n">${i + 1}</td><td><b>${esc(c.nome)}</b></td><td>${esc(c.documento)}</td><td>${esc(c.telefone)}</td>
+        <td class="num">${(c.frota || []).length}</td><td class="num">${os.length}</td><td>${os.length ? data(Math.max(...os.map((o) => o.data))) : "—"}</td></tr>`; }).join("")
+      || '<tr><td class="n">1</td><td colspan="6" class="vazio">Nenhum cliente.</td></tr>';
+    document.querySelectorAll("[data-c]").forEach((r) => r.onclick = () => location.hash = "#meusclientes/" + r.dataset.c);
+  };
+  $("#b").oninput = pintar; pintar();
+}
+
+function fichaCliente(c, todos, ordens) {
+  const os = c ? ordens.filter((o) => normalizar(o.cliente) === normalizar(c.nome) || (c.frota || []).some((e) => normalizar(e.serie) === normalizar(o.serie))) : [];
+  const gasto = os.reduce((s, o) => { const k = o.cobranca; if (!k) return s;
+    const pecas = (k.itens || []).reduce((a, i) => a + i.preco * i.qtd, 0); return s + Math.max(0, pecas + (k.hora || 0) * (k.min || 0) / 60 - (k.desconto || 0)); }, 0);
+  const campo = (id, r, v) => `<label class="campo">${r}<input id="${id}" value="${esc(v || "")}"></label>`;
+  $("#conteudo").innerHTML = msgHtml() + `<p class="muted"><a href="#meusclientes">‹ Clientes</a></p><h1>${c ? esc(c.nome) : "Novo cliente"}</h1>
+    ${c ? `<div class="planilha"><div class="pl-titulo">Resumo</div><table class="xl"><tr><th style="text-align:center">OS no histórico</th><th style="text-align:center">Última visita</th><th style="text-align:center">Equipamentos</th><th style="text-align:center">Total cobrado</th></tr>
+      <tr><td class="grande">${os.length}</td><td class="grande">${os.length ? data(Math.max(...os.map((o) => o.data))) : "—"}</td><td class="grande">${(c.frota || []).length}</td><td class="grande">${gasto ? gasto.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</td></tr></table></div>` : ""}
+    <div class="cartao"><b>Dados do cliente</b><div class="dois" style="margin-top:10px">${campo("nome", "Nome / razão social *", c?.nome)}${campo("doc", "CPF ou CNPJ", c?.documento)}
+      ${campo("tel", "Telefone / WhatsApp", c?.telefone)}${campo("email", "E-mail", c?.email)}${campo("end", "Endereço / propriedade", c?.endereco)}${campo("obs", "Observações", c?.obs)}</div>
+      <button class="btn" id="salvar">${c ? "Salvar dados" : "Cadastrar cliente"}</button></div>
+    ${c ? `<div class="planilha"><div class="pl-titulo">Frota</div><table class="xl"><tr><th class="n"></th><th>Modelo</th><th>Frota / SN</th><th>Ano</th><th>Observação</th><th class="num">OS</th></tr>
+      ${(c.frota || []).map((e, i) => `<tr><td class="n">${i + 1}</td><td>${esc(e.modelo)}</td><td>${esc(e.serie)}</td><td>${esc(e.ano)}</td><td>${esc(e.obs)}</td><td class="num">${ordens.filter((o) => normalizar(o.serie) === normalizar(e.serie)).length}</td></tr>`).join("")
+        || '<tr><td class="n">1</td><td colspan="5" class="vazio">Nenhum equipamento.</td></tr>'}</table>
+      <div style="display:flex;gap:8px;padding:10px;flex-wrap:wrap"><input id="eqm" placeholder="Modelo *" style="flex:2;padding:7px;border:1px solid #ABABAB;border-radius:2px"><input id="eqs" placeholder="Frota / SN *" style="flex:1;padding:7px;border:1px solid #ABABAB;border-radius:2px">
+        <input id="eqa" placeholder="Ano" style="width:80px;padding:7px;border:1px solid #ABABAB;border-radius:2px"><input id="eqo" placeholder="Observação" style="flex:2;padding:7px;border:1px solid #ABABAB;border-radius:2px"><button class="btn" id="addEq">Adicionar</button></div></div>
+    <div class="planilha"><div class="pl-titulo">Histórico de OS</div><table class="xl"><tr><th class="n"></th><th>Nº</th><th>Entrada</th><th>Equipamento</th><th>Frota / SN</th><th>Categoria</th><th>Status</th></tr>
+      ${os.map((o, i) => `<tr class="clicavel" data-os="${o.numero}"><td class="n">${i + 1}</td><td>${os4(o.numero)}</td><td>${data(o.data)}</td><td>${esc(o.aeronave)}</td><td>${esc(o.serie)}</td><td>${esc(o.categoria)}</td><td>${selo(o.status)}</td></tr>`).join("")
+        || '<tr><td class="n">1</td><td colspan="6" class="vazio">Nenhuma OS ainda.</td></tr>'}</table></div>
+    ${ehAdm() ? `<button class="btn perigo" id="desativar">Desativar cliente (o histórico fica)</button>` : ""}` : ""}`;
+  document.querySelectorAll("[data-os]").forEach((r) => r.onclick = () => location.hash = "#os/" + r.dataset.os);
+  $("#salvar").onclick = () => acao(async () => {
+    const nome = $("#nome").value.trim(), doc = digitos($("#doc").value), tel = $("#tel").value.trim();
+    if (nome.length < 2) throw new Error("Digite o nome do cliente.");
+    if (doc && !(doc.length === 11 && cpfValido(doc)) && !(doc.length === 14 && cnpjValido(doc))) throw new Error("CPF ou CNPJ inválido.");
+    if (tel && digitos(tel).length < 10) throw new Error("Informe o telefone com DDD.");
+    const outros = todos.filter((x) => x.ativo !== false && x.id !== c?.id);
+    if (doc && outros.some((x) => digitos(x.documento) === doc)) throw new Error("Já existe um cliente com esse CPF/CNPJ.");
+    if (outros.some((x) => normalizar(x.nome) === normalizar(nome))) throw new Error("Já existe um cliente com esse nome.");
+    const novo = { ...(c || { id: crypto.randomUUID(), ativo: true, criadoEm: Date.now(), frota: [] }), nome,
+      documento: doc.length === 11 ? fmtCpf(doc) : doc.length === 14 ? fmtCnpj(doc) : "", telefone: tel, email: $("#email").value.trim(), endereco: $("#end").value.trim(), obs: $("#obs").value.trim() };
+    await gravarCliente(novo, !c);
+    await auditarAqui((c ? "Alterou os dados do cliente " : "Cadastrou o cliente ") + nome);
+    location.hash = "#meusclientes/" + novo.id;
+  }, c ? "Dados salvos." : "Cliente cadastrado.");
+  if (!c) return;
+  $("#addEq").onclick = () => acao(async () => {
+    const modelo = $("#eqm").value.trim(), serie = $("#eqs").value.trim();
+    if (!modelo) throw new Error("Informe o modelo do equipamento.");
+    if (!serie) throw new Error("Informe a frota / nº de série.");
+    const dono = todos.find((x) => x.ativo !== false && (x.frota || []).some((e) => normalizar(e.serie) === normalizar(serie)));
+    if (dono) throw new Error(`A frota / nº de série ${serie} já está com ${dono.nome}.`);
+    await gravarCliente({ ...c, frota: [...(c.frota || []), { id: crypto.randomUUID(), modelo, serie, ano: $("#eqa").value.trim(), obs: $("#eqo").value.trim() }] }, false);
+    await auditarAqui(`Salvou o equipamento ${modelo} (${serie}) do cliente ${c.nome}`);
+  }, "Equipamento adicionado.");
+  if ($("#desativar")) $("#desativar").onclick = () => confirmar("Desativar cliente", `${esc(c.nome)} some da lista. O histórico de OS continua.`, "Desativar", () => acao(async () => {
+    await gravarCliente({ ...c, ativo: false }, false); await auditarAqui("Desativou o cliente " + c.nome); location.hash = "#meusclientes";
+  }, "Cliente desativado."));
 }
 
 async function tecnicos() {

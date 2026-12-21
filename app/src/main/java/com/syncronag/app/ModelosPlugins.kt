@@ -25,14 +25,36 @@ val PLUGINS = listOf(
     ),
     Plugin(
         "clientes", "Clientes e frota",
-        "Cadastro de clientes e equipamentos: ao digitar a frota / nº de série, a OS se preenche sozinha.",
-        pronto = false,
+        "Cadastro de clientes (CPF/CNPJ, contatos, endereço) com a frota de cada um. Na OS, escolha o cliente e o " +
+            "equipamento numa lista; quem entra pela primeira vez já fica cadastrado. Ficha com o histórico de OS.",
+        pronto = true,
     ),
     Plugin(
-        "garantia", "Garantia",
-        "Prazo de garantia por serviço e aviso quando o equipamento volta dentro da garantia.",
-        pronto = false,
+        "fotos", "Fotos na OS",
+        "Fotos do equipamento na entrada (obrigatória ao menos uma), guardadas na nuvem da empresa e no PDF. " +
+            "Protege a oficina: mostra como o equipamento chegou.",
+        pronto = true,
     ),
+)
+
+const val PLUGIN_CLIENTES = "clientes"
+const val PLUGIN_FOTOS = "fotos"
+
+/** Equipamento da frota de um cliente. */
+data class EquipamentoCliente(val id: String, val modelo: String, val serie: String, val ano: String = "", val obs: String = "")
+
+/** Cliente cadastrado (plugin Clientes e frota). Nada é apagado: "ativo" = false esconde. */
+data class Cliente(
+    val id: String,
+    val nome: String,
+    val documento: String = "", // CPF ou CNPJ
+    val telefone: String = "",
+    val email: String = "",
+    val endereco: String = "",
+    val obs: String = "",
+    val ativo: Boolean = true,
+    val criadoEm: Long = 0,
+    val frota: List<EquipamentoCliente> = emptyList(),
 )
 
 const val PLUGIN_ACOMPANHAMENTO = "acompanhamento"

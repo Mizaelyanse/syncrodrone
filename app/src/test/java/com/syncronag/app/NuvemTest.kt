@@ -199,4 +199,19 @@ class NuvemTest {
         assertEquals(1, lidas) // já enviada: não lê nem envia de novo
         assertEquals(0, a.pendentesDeEnvio())
     }
+
+    @Test fun `cliente cadastrado num celular aparece no outro`() {
+        val f = servidorFalso()
+        f.tabelas.getOrPut("plugins") { mutableListOf() }.add(JSONObject().put("empresa", "oficinaa").put("plugin", PLUGIN_CLIENTES).put("status", "Ativo"))
+        val a = celular(f); val b = celular(f)
+        val tec = a.entrar("Oficina A", "tec", "tec123")
+        a.salvarOrdem(tec, os(tec))
+        assertEquals(1, f.tabelas["clientes"]!!.size)
+        val adm = b.entrar("Oficina A", "admin", "admin123")
+        val c = b.clientes(adm).single()
+        assertEquals("Fazenda X", c.nome)
+        b.salvarClienteOficina(adm, c.copy(email = "x@y.com"))
+        assertTrue(a.atualizarDaNuvem(tec))
+        assertEquals("x@y.com", a.clientes(tec).single().email)
+    }
 }

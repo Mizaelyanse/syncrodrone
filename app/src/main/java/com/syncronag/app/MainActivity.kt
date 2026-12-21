@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria, Clientes }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -126,6 +126,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     }
     var versaoPlugins by remember { mutableIntStateOf(0) }
     val estoqueAtivo = remember(versaoPlugins, tela, versaoDados) { servidor.pluginAtivo(s.empresa, "estoque") }
+    val clientesAtivo = remember(versaoPlugins, tela, versaoDados) { servidor.clientesAtivo(s.empresa) }
 
     // ---------- Notificações do ADM ----------
     var avisosNovos by remember { mutableIntStateOf(0) }
@@ -199,6 +200,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                     faixaConexao = faixaConexao,
                     avisosNovos = avisosNovos,
                     estoqueAtivo = estoqueAtivo,
+                    clientesAtivo = clientesAtivo,
                     abrir = { ir(it) },
                     sair = { sairDaConta() },
                 )
@@ -209,6 +211,11 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 Tela.Regras -> TelaRegras(servidor, s, { ir(Tela.Configuracoes) }) { versaoRegras++ }
                 Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
                 Tela.Estoque -> TelaEstoque(servidor, s, voltar)
+                Tela.Clientes -> TelaClientes(servidor, s, voltar) { n ->
+                    abrirNosRegistros = n
+                    estados.removeState(Tela.Registros.name)
+                    tela = Tela.Registros
+                }
                 Tela.Financeiro -> TelaFinanceiro(servidor, s, voltar) { n ->
                     abrirNosRegistros = n
                     estados.removeState(Tela.Registros.name)

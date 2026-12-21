@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -164,5 +165,27 @@ class PrintsTest {
     @Test fun p16_atualizacao() {
         Atualizacao.simulada = Atualizacao.Nova(56, "v56", "Sincronização inteligente e fotos na nuvem", "")
         try { adm(); abrir(atualizacao = true); tela.mainClock.autoAdvance = true; tela.waitForIdle(); print("16_popup_atualizacao") } finally { Atualizacao.simulada = null }
+    }
+
+    private fun clientesDemo() {
+        val a = adm()
+        val c1 = servidor.salvarClienteOficina(a, Cliente("", "Cooperativa Vale", documento = "11.222.333/0001-81", telefone = "(17) 98888-1212"))
+        servidor.salvarEquipamento(a, c1.id, EquipamentoCliente("", "DJI Mavic 3M", "M3M-5521", "2023"))
+        servidor.salvarEquipamento(a, c1.id, EquipamentoCliente("", "DJI Agras T40", "1581F45"))
+        val c2 = servidor.salvarClienteOficina(a, Cliente("", "Agropecuária Rio Verde", telefone = "(34) 99777-0000"))
+        servidor.salvarEquipamento(a, c2.id, EquipamentoCliente("", "XAG P100", "7781XP"))
+        servidor.salvarClienteOficina(a, Cliente("", "Fazenda Boa Vista", documento = "529.982.247-25", telefone = "(16) 99999-0000"))
+    }
+
+    @Test fun p17_clientes() {
+        clientesDemo(); adm(); abrir(); clica("Clientes e frota"); print("17_clientes_lista")
+        clica("Cooperativa Vale"); print("18_cliente_ficha")
+    }
+
+    @Test fun p19_os_com_cliente() {
+        clientesDemo(); tecnico(); abrir(); clica("Registrar OS")
+        tela.onNodeWithText("Cliente (digite para buscar no cadastro)").performTextInput("Coop")
+        tela.mainClock.advanceTimeBy(800)
+        clica("Escolher"); print("19_os_escolher_cliente")
     }
 }

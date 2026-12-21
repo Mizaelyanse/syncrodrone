@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
@@ -66,6 +68,10 @@ fun TelaOrdemServico(
     aoEditar: (pendente: Boolean) -> Unit = {},
 ) {
     val base = editando?.proposta ?: editando
+    // Plugins: fotos na entrada e cadastro de clientes / frota
+    val comFotos = remember { servidor.fotosAtivo(sessao.empresa) }
+    val comClientes = remember { editando == null && servidor.clientesAtivo(sessao.empresa) }
+    val cadastro = remember { if (comClientes) servidor.clientes(sessao) else emptyList() }
     var data by rememberSaveable { mutableStateOf(base?.data ?: hojeUtc()) }
     var aeronave by rememberSaveable { mutableStateOf(base?.aeronave ?: "") }
     var cliente by rememberSaveable { mutableStateOf(base?.cliente ?: "") }
@@ -176,7 +182,26 @@ fun TelaOrdemServico(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 modifier = Modifier.fillMaxWidth(),
             )
-            val conhecida = remember(serie) { if (editando == null) servidor.ultimaDaSerie(sessao, serie) else null }
+            // Equipamento da frota de um cliente cadastrado: preenche cliente, telefone e modelo
+            val doCadastro = remember(serie) { if (comClientes) servidor.clienteDaSerie(sessao, serie) else null }
+            if (doCadastro != null && (aeronave != doCadastro.second.modelo || cliente != doCadastro.first.nome)) {
+                val (dono, eq) = doCadastro
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Equipamento cadastrado", fontWeight = FontWeight.SemiBold)
+                            Text("${eq.modelo} · ${dono.nome}" + if (dono.telefone.isNotBlank()) " · ${dono.telefone}" else "", style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = {
+                            aeronave = eq.modelo; cliente = dono.nome; if (dono.telefone.isNotBlank()) telefone = dono.telefone
+                        }) { Text("Preencher") }
+                    }
+                }
+            }
+            val conhecida = remember(serie) { if (editando == null && doCadastro == null) servidor.ultimaDaSerie(sessao, serie) else null }
             if (conhecida != null && (aeronave != conhecida.aeronave || cliente != conhecida.cliente || telefone != conhecida.telefone)) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -196,10 +221,46 @@ fun TelaOrdemServico(
             OutlinedTextField(
                 value = cliente,
                 onValueChange = { cliente = it },
-                label = { Text("Cliente") },
+                label = { Text(if (comClientes) "Cliente (digite para buscar no cadastro)" else "Cliente") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (comClientes) {
+                val escolhido = cadastro.firstOrNull { normalizar(it.nome) == normalizar(cliente) }
+                val sugestoes = remember(cliente) {
+                    if (cliente.trim().length < 2 || escolhido != null) emptyList() else filtrarClientesOficina(cadastro, cliente).take(4)
+                }
+                sugestoes.forEach { c ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { cliente = c.nome; if (c.telefone.isNotBlank()) telefone = c.telefone }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(c.nome, fontWeight = FontWeight.SemiBold)
+                            Text(listOf(c.telefone, "${c.frota.size} equipamento(s)").filter { it.isNotBlank() }.joinToString(" · "),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text("Escolher", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                // Cliente escolhido: a frota dele em botões (toque preenche equipamento e frota / SN)
+                if (escolhido != null && escolhido.frota.isNotEmpty()) {
+                    Text("Frota de ${escolhido.nome}:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        escolhido.frota.forEach { e ->
+                            FilterChip(
+                                selected = normalizar(serie) == normalizar(e.serie),
+                                onClick = { aeronave = e.modelo; serie = e.serie },
+                                label = { Text("${e.modelo} · ${e.serie}") },
+                            )
+                        }
+                    }
+                } else if (escolhido == null && cliente.trim().length >= 2 && sugestoes.isEmpty()) {
+                    Text("Cliente novo: entra no cadastro quando a OS for salva.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
             OutlinedTextField(
                 value = telefone,
                 onValueChange = { telefone = it },
@@ -297,7 +358,7 @@ fun TelaOrdemServico(
             )
             if (alertas.isNotEmpty()) CartaoAlertas(alertas)
 
-            if (editando == null) {
+            if (editando == null && comFotos) {
                 Titulo("Fotos (${fotos.size}/${Fotos.MAXIMO_POR_OS})")
                 if (fotos.isNotEmpty()) LinhaFotos(fotos) { nome -> fotos.remove(nome); Fotos.apagar(ctx, listOf(nome)) }
                 if (processandoFotos) Text("Preparando fotos…", style = MaterialTheme.typography.bodySmall)
@@ -313,7 +374,7 @@ fun TelaOrdemServico(
                         }) { Text("Da galeria") }
                     }
                 }
-            } else if (editando.fotos.isNotEmpty()) {
+            } else if (editando != null && editando.fotos.isNotEmpty()) {
                 Titulo("Fotos")
                 Text(
                     "As fotos são do registro e não mudam na edição.",
@@ -342,7 +403,7 @@ fun TelaOrdemServico(
                         !semPecas && pecas.any { it.nome.isBlank() } ->
                             "Preencha o nome de todas as peças ou marque \"Nenhuma peça trocada\"."
                         processandoFotos -> "Aguarde as fotos terminarem de carregar."
-                        editando == null && fotos.isEmpty() -> "Adicione pelo menos uma foto do equipamento."
+                        editando == null && comFotos && fotos.isEmpty() -> "Adicione pelo menos uma foto do equipamento."
                         tecnico == null -> "Mecânico não encontrado. Escolha um nome da lista de técnicos cadastrados."
                         else -> null
                     }

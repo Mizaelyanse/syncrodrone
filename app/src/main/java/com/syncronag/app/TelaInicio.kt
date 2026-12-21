@@ -1,5 +1,6 @@
 package com.syncronag.app
 
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -190,6 +191,7 @@ fun TelaInicio(
     abrir: (Tela) -> Unit,
     sair: () -> Unit,
     faixaConexao: String? = null,
+    clientesAtivo: Boolean = false,
 ) {
     var vendoPolitica by rememberSaveable { mutableStateOf(false) }
     var maisOpcoes by rememberSaveable { mutableStateOf(false) }
@@ -202,6 +204,7 @@ fun TelaInicio(
         if (sessao.pode(Permissao.GRAFICOS)) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
         if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart)) // técnico: Estoque | Registros
         add(Atalho(Tela.Registros, "Registros", Icons.AutoMirrored.Filled.List))
+        if (clientesAtivo) add(Atalho(Tela.Clientes, "Clientes e frota", Icons.Filled.Person))
         if (sessao.pode(Permissao.FINANCEIRO) && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
         if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
         if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) "$avisosNovos novo(s)" else ""))
