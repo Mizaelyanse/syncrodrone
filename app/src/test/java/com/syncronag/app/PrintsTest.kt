@@ -98,8 +98,9 @@ class PrintsTest {
         adm(); abrir(); print("01_inicio_adm")
     }
 
-    @Test fun p02_andamento_pastas() {
-        adm(); abrir(); clica("OS em andamento"); print("02_andamento_pastas")
+    @Test fun p02_andamento() {
+        adm(); abrir(); clica("OS em andamento"); print("02_andamento")
+        clica("Aguardando"); print("02b_andamento_aguardando")
     }
 
     @Test fun p03_os_etapas_e_avancar() {
@@ -149,9 +150,9 @@ class PrintsTest {
         print("10_config_notificacoes")
     }
 
+    @Config(qualifiers = "w411dp-h2400dp-xxhdpi")
     @Test fun p11_graficos() {
         adm(); abrir(); clica("Gráficos"); print("11_graficos")
-        clica("O que mais quebra"); print("12_grafico_aberto")
     }
 
     @Test fun p13_suporte() {

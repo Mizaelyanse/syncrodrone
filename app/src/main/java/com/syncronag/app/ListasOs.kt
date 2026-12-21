@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -55,72 +57,66 @@ internal enum class GrupoAndamento(val titulo: String, val cor: Color, val fundo
 }
 
 /**
- * Andamento em 3 pastas coloridas: amarela (aguardando — toda OS nova começa aqui),
- * verde (em trabalho) e azul (aguardando saída). Toque abre a pasta com as aeronaves.
+ * Andamento: três contadores no topo (Aguardando · Em trabalho · Saída) que funcionam como filtro,
+ * e a lista em cartões compactos com uma faixa fina da cor da etapa.
  */
 @Composable
 internal fun ConteudoAndamento(abertas: List<OrdemServico>, abrir: (Int) -> Unit) {
-    var aberta by rememberSaveable { mutableStateOf<String?>(null) }
-    val g = GrupoAndamento.entries.firstOrNull { it.name == aberta }
-    BackHandler(enabled = g != null) { aberta = null }
-
-    if (g == null) {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GrupoAndamento.entries.forEach { gr ->
-                val n = abertas.count { it.status in gr.status }
-                Column(
-                    Modifier
-                        .weight(1f)
-                        .clickable(role = Role.Button, onClickLabel = "Abrir pasta ${gr.titulo}") { aberta = gr.name }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        IconePasta(gr.pasta, Modifier.size(96.dp, 80.dp))
-                        Text("$n", color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.headlineMedium,
-                            modifier = Modifier.padding(top = 14.dp))
-                    }
-                    Text(gr.titulo, fontWeight = FontWeight.Bold, color = gr.cor, textAlign = TextAlign.Center)
-                }
+    val inicial = GrupoAndamento.entries.firstOrNull { g -> abertas.any { it.status in g.status } } ?: GrupoAndamento.Aguardando
+    var escolhido by rememberSaveable { mutableStateOf(inicial.name) }
+    val g = GrupoAndamento.valueOf(escolhido)
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        GrupoAndamento.entries.forEach { gr ->
+            val n = abertas.count { it.status in gr.status }
+            val sel = gr == g
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(if (sel) 2.dp else 1.dp, if (sel) AzulMarca else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                    .background(if (sel) AzulMarca.copy(alpha = 0.06f) else Color.Transparent)
+                    .clickable(role = Role.Tab, onClickLabel = "Ver ${gr.titulo}") { escolhido = gr.name }
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("$n", color = gr.cor, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.headlineMedium)
+                Text(if (gr == GrupoAndamento.Saida) "Saída" else gr.titulo, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
             }
         }
-        if (abertas.isEmpty()) Text("Nenhum equipamento na oficina.", modifier = Modifier.padding(top = 12.dp))
-        return
-    }
-
-    // Dentro da pasta
-    Row(
-        Modifier.fillMaxWidth().clickable { aberta = null }.padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconePasta(g.pasta, Modifier.size(40.dp, 34.dp))
-        Spacer(Modifier.width(10.dp))
-        Text(g.titulo, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = g.cor, modifier = Modifier.weight(1f))
-        Text("‹ pastas", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
     }
     val lista = abertas.filter { it.status in g.status }.sortedBy { it.data }
-    if (lista.isEmpty()) Text("Nenhum equipamento nesta pasta.")
+    if (abertas.isEmpty()) Text("Nenhum equipamento na oficina.")
+    else if (lista.isEmpty()) Text("Nenhum equipamento em \"${g.titulo}\".", color = MaterialTheme.colorScheme.onSurfaceVariant)
     val prazo = LocalRegras.current.prazoAtraso
     lista.forEach { o ->
-        Card(
-            onClick = { abrir(o.numero) },
-            colors = CardDefaults.cardColors(containerColor = g.fundo, contentColor = Color(0xFF1A1C1E)),
-            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        val uteis = Inteligencia.diasNaOficina(o)
+        val atrasada = Inteligencia.atrasada(o, prazo = prazo)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                .clickable(onClickLabel = "Abrir OS ${o.numero}") { abrir(o.numero) }
+                .height(IntrinsicSize.Min),
         ) {
-            Row(Modifier.height(IntrinsicSize.Min)) {
-                Box(Modifier.width(6.dp).fillMaxHeight().background(g.cor))
-                Column(Modifier.padding(14.dp).weight(1f)) {
-                    Text("OS nº %04d · %s".format(o.numero, o.cliente), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("${o.aeronave} · ${o.status.rotulo}", style = MaterialTheme.typography.bodyMedium)
-                    val uteis = Inteligencia.diasNaOficina(o)
-                    val atrasada = Inteligencia.atrasada(o, prazo = prazo)
+            Box(Modifier.width(5.dp).fillMaxHeight().background(g.pasta))
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("OS %04d".format(o.numero), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
-                        "${o.unidadeNome} · " + (if (uteis == 0) "entrou hoje" else "$uteis dia(s) útil(eis)") + if (atrasada) " · atrasada" else "",
+                        (if (uteis == 0) "entrou hoje" else "há $uteis dia(s) útil(eis)") + if (atrasada) " · atrasada" else "",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (atrasada) MaterialTheme.colorScheme.error else Color(0xFF44474E),
+                        color = if (atrasada) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (atrasada) FontWeight.Bold else FontWeight.Normal,
                     )
-                    if (o.pendente) Text("EDIÇÃO PENDENTE", color = Laranja, style = MaterialTheme.typography.labelSmall)
                 }
+                Text(o.cliente, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("${o.aeronave} · ${o.status.rotulo} · ${o.unidadeNome}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (o.pendente) Text("EDIÇÃO PENDENTE", color = Laranja, style = MaterialTheme.typography.labelSmall)
+                o.pedidoVolta?.let { Text("PEDIDO PARA VOLTAR ETAPA", color = Laranja, style = MaterialTheme.typography.labelSmall) }
             }
         }
     }
