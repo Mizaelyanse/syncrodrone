@@ -93,6 +93,60 @@ async function acharEmpresa(digitada: string) {
   return (todas ?? []).find((e: any) => normalizar(e.nome) === codigo) ?? null;
 }
 
+// ---------- Exclusão definitiva (LGPD): 30 dias depois do pedido, tudo some ----------
+const PRAZO_EXCLUSAO_MS = 30 * 86_400_000;
+const TABELAS_DA_EMPRESA = ["movimentos", "estoque", "ordens", "avisos", "auditoria", "config", "plugins",
+  "pedidos_plugin", "clientes", "contadores", "pedidos_exclusao"];
+
+/** Apaga todos os arquivos de uma pasta do cofre de fotos. */
+async function apagarFotos(pasta: string) {
+  const st = admin.storage.from("fotos");
+  for (let i = 0; i < 1000; i++) {
+    const { data } = await st.list(pasta, { limit: 100 });
+    const nomes = (data ?? []).filter((o: any) => o.id).map((o: any) => `${pasta}/${o.name}`);
+    if (!nomes.length) break;
+    await st.remove(nomes);
+  }
+}
+
+const dataBr = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+const registrarNoSuporte = (acao: string) =>
+  admin.from("auditoria").insert({ empresa: "syncronag", por_nome: "Sistema", papel: "Exclusão definitiva", acao });
+
+/** Empresa inteira: OS, fotos, clientes, estoque, avisos, auditoria, logins, unidades e a própria empresa. */
+async function excluirEmpresa(codigo: string, motivo: string) {
+  if (!codigo || codigo === "syncronag") return;
+  const { data: emp } = await admin.from("empresas").select("nome").eq("codigo", codigo).maybeSingle();
+  const { data: pessoas } = await admin.from("perfis").select("id").eq("empresa", codigo);
+  await apagarFotos(codigo);
+  for (const t of TABELAS_DA_EMPRESA) await admin.from(t).delete().eq("empresa", codigo);
+  for (const x of pessoas ?? []) await admin.auth.admin.deleteUser(x.id);
+  await admin.from("perfis").delete().eq("empresa", codigo);
+  await admin.from("unidades").delete().eq("empresa", codigo);
+  await admin.from("empresas").delete().eq("codigo", codigo);
+  await registrarNoSuporte(`Empresa ${emp?.nome ?? codigo} excluída definitivamente (${motivo})`);
+}
+
+/** Pedido do ADM apaga a empresa inteira; de outra pessoa, só o login e o perfil dela. */
+async function executarExclusao(ped: any, motivo: string) {
+  const { data: perfil } = await admin.from("perfis").select("papel").eq("id", ped.usuario).maybeSingle();
+  if (perfil?.papel === "ADM") return excluirEmpresa(ped.empresa, motivo);
+  await admin.auth.admin.deleteUser(ped.usuario);
+  await admin.from("perfis").delete().eq("id", ped.usuario);
+  await admin.from("pedidos_exclusao").delete().eq("id", ped.id);
+  await registrarNoSuporte(`Conta de ${ped.nome} (${ped.empresa_nome}) excluída definitivamente (${motivo})`);
+}
+
+/** Uma vez por dia (no primeiro login do dia): pedidos com 30 dias. */
+async function limpezaDiaria() {
+  const hoje = dataBr(Date.now());
+  const { data: marca } = await admin.from("config").select("valor").eq("empresa", "syncronag").eq("chave", "ultima_limpeza").maybeSingle();
+  if (marca?.valor?.dia === hoje) return;
+  await admin.from("config").upsert({ empresa: "syncronag", chave: "ultima_limpeza", valor: { dia: hoje } });
+  const { data: vencidos } = await admin.from("pedidos_exclusao").select("*").eq("concluido_em", 0).lt("em", Date.now() - PRAZO_EXCLUSAO_MS);
+  for (const ped of vencidos ?? []) await executarExclusao(ped, `pedido de ${dataBr(Number(ped.em))}`);
+}
+
 async function auditar(empresa: string, por: { nome: string; papel: string }, acao: string) {
   await admin.from("auditoria").insert({ empresa, por_nome: por.nome, papel: por.papel, acao });
 }
@@ -130,6 +184,7 @@ Deno.serve(async (req) => {
 
     // ENTRAR no app (não precisa estar logado): empresa + usuário + senha, com limite de tentativas
     if (p.acao === "entrar") {
+      try { await limpezaDiaria(); } catch (e) { console.error("limpeza", e); }
       const emp = await acharEmpresa(p.empresa ?? "");
       if (!emp) return erro(ERRO_LOGIN);
       const { data: perfil } = await admin.from("perfis").select("*").eq("empresa", emp.codigo).eq("login", normalizar(p.login)).maybeSingle();
@@ -253,11 +308,13 @@ Deno.serve(async (req) => {
       case "excluir_conta": {
         if (eu.papel !== "SUPORTE") return erro("Só o suporte SYNCRONAG conclui exclusões.", 403);
         const { data: ped } = await admin.from("pedidos_exclusao").select("*").eq("id", p.pedido ?? "").maybeSingle();
-        if (!ped || ped.concluido_em > 0) return erro("Pedido não encontrado ou já concluído.");
-        await admin.from("perfis").update({ excluido: true, ativo: false, login: `excluido-${ped.usuario.slice(0, 8)}` }).eq("id", ped.usuario);
-        await admin.auth.admin.updateUserById(ped.usuario, { ban_duration: "876000h", email: `${ped.usuario}@excluido.syncronag.app`, user_metadata: {} });
-        await admin.from("pedidos_exclusao").update({ concluido_em: Date.now(), concluido_por: eu.nome, contato: "(removido)" }).eq("id", ped.id);
-        await auditar(ped.empresa, autor, `Concluiu a exclusão da conta de ${ped.nome}`);
+        if (!ped || ped.concluido_em !== 0) return erro("Pedido não encontrado ou já concluído.");
+        if (p.cancelar) {
+          await admin.from("pedidos_exclusao").update({ concluido_em: -1, concluido_por: eu.nome, contato: "(cancelado)" }).eq("id", ped.id);
+          await auditar(ped.empresa, autor, `Cancelou o pedido de exclusão de ${ped.nome}`);
+          return resposta({ ok: true });
+        }
+        await executarExclusao(ped, `adiantada pelo suporte ${eu.nome}`);
         return resposta({ ok: true });
       }
 
