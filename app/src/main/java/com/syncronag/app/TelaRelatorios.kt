@@ -14,16 +14,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
@@ -54,15 +52,15 @@ fun TelaRelatorios(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
     val escopo = rememberCoroutineScope()
     val ordens = remember { servidor.ordens(sessao) }
     val valoresPossiveis = remember { sessao.pode(Permissao.FINANCEIRO) && servidor.pluginAtivo(sessao.empresa, PLUGIN_ESTOQUE_FINANCEIRO) }
-    val meses = remember { Relatorio.meses(ordens) }
-    var f by remember { mutableStateOf(FiltroRelatorio(ano = meses[0].first, mes = meses[0].second)) }
+    var f by remember { mutableStateOf(FiltroRelatorio(de = Relatorio.inicioDoMes(), ate = Relatorio.hojeUtc())) }
+    var escolhendo by remember { mutableStateOf<String?>(null) } // "de" ou "ate"
     var erro by remember { mutableStateOf<String?>(null) }
     var gerando by remember { mutableStateOf(false) }
     val clientes = remember { ordens.map { it.cliente }.filter { it.isNotBlank() }.distinctBy { normalizar(it) }.sortedBy { normalizar(it) } }
     val frotas = remember { ordens.filter { it.serie.isNotBlank() }.distinctBy { normalizar(it.serie) }.sortedBy { normalizar(it.serie) } }
     val alvo = Relatorio.doAlvo(ordens, f)
     val marcadas = f.marcadas ?: alvo.map { it.numero }.toSet()
-    val atual = Relatorio.escolhidas(ordens, f)
+    val atual = runCatching { Relatorio.escolhidas(ordens, f) }
     fun registrar(t: String) = runCatching { servidor.registrarAcesso(sessao, t) }
 
     val salvarExcel = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
@@ -114,15 +112,12 @@ fun TelaRelatorios(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         when (f.tipo) {
             TipoRelatorio.Periodo -> {
-                Text("Mês", fontWeight = FontWeight.SemiBold)
-                val i = meses.indexOfFirst { it.first == f.ano && it.second == f.mes }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(enabled = i < meses.lastIndex, onClick = { meses[i + 1].let { f = f.copy(ano = it.first, mes = it.second) } }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Mês anterior") }
-                    Text(Relatorio.nomeMes(f.ano, f.mes).replaceFirstChar { it.uppercase() } + " · " + plural(meses.getOrNull(i)?.third ?: 0, "OS", "OS"),
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                    IconButton(enabled = i > 0, onClick = { meses[i - 1].let { f = f.copy(ano = it.first, mes = it.second) } }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Próximo mês") }
+                Text("Período", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { escolhendo = "de" }, modifier = Modifier.weight(1f)) { Text("De: " + (f.de?.let { formatarData(it) } ?: "escolher")) }
+                    OutlinedButton(onClick = { escolhendo = "ate" }, modifier = Modifier.weight(1f)) { Text("Até: " + (f.ate?.let { formatarData(it) } ?: "escolher")) }
                 }
-                Text("Entram todas as OS que deram entrada no mês.", style = MaterialTheme.typography.bodySmall)
+                Text("Entram todas as OS que deram entrada nesse intervalo.", style = MaterialTheme.typography.bodySmall)
             }
             TipoRelatorio.Equipamento -> CampoSugestao("Frota / equipamento", f.serie, "Digite a frota ou o nº de série", frotas.map { it.serie },
                 rotulos = frotas.associate { it.serie to "${it.serie} · ${it.aeronave} · ${it.cliente}" }) { f = f.copy(serie = it, marcadas = null) }
@@ -154,7 +149,8 @@ fun TelaRelatorios(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                Text(plural(atual.lista.size, "OS no relatório", "OS no relatório"), fontWeight = FontWeight.SemiBold)
+                atual.onSuccess { Text(plural(it.lista.size, "OS no relatório", "OS no relatório"), fontWeight = FontWeight.SemiBold) }
+                    .onFailure { Text(it.message ?: "", color = MaterialTheme.colorScheme.error) }
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { f = f.copy(detalhes = !f.detalhes) }) {
                     Checkbox(f.detalhes, { f = f.copy(detalhes = it) }); Text("PDF com o detalhe de cada OS", style = MaterialTheme.typography.bodyMedium)
                 }
@@ -168,6 +164,20 @@ fun TelaRelatorios(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
             }
         }
     }
+    escolhendo?.let { qual ->
+        EscolherData(if (qual == "de") f.de else f.ate, { escolhendo = null }) { d -> f = if (qual == "de") f.copy(de = d) else f.copy(ate = d) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EscolherData(inicial: Long?, fechar: () -> Unit, escolher: (Long?) -> Unit) {
+    val estado = rememberDatePickerState(initialSelectedDateMillis = inicial)
+    DatePickerDialog(
+        onDismissRequest = fechar,
+        confirmButton = { TextButton(onClick = { escolher(estado.selectedDateMillis); fechar() }) { Text("OK") } },
+        dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } },
+    ) { DatePicker(estado) }
 }
 
 /** Campo com sugestões tocáveis logo abaixo (cliente, frota/SN). */

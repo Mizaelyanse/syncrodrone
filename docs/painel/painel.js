@@ -1003,77 +1003,88 @@ const grupoStatus = (o) => o.status === "Entregue" ? "Entregue" : o.status === "
 const contar = (lista, chave) => { const m = new Map(); lista.forEach((x) => { const k = chave(x); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
 const pecasDe = (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])];
 
-const mesesComOs = (ordens) => { const m = new Map(); ordens.forEach((o) => { const d = new Date(o.data), k = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; m.set(k, (m.get(k) || 0) + 1); });
-  const h = new Date(), atual = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`; if (!m.has(atual)) m.set(atual, 0);
-  return [...m].sort((a, b) => b[0].localeCompare(a[0])); };
-const nomeMesChave = (k) => { const [a, m] = k.split("-").map(Number); return `${MESES[m - 1]} de ${a}`; };
-
 async function relatorios() {
   if (!pode("planilhas")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
   const [linhas, ativos] = await Promise.all([ler("ordens", "order=numero.desc"), pluginsAtivos()]);
   const ordens = linhas.map(osDe), valores = ativos.has("estoque") && pode("financeiro");
-  const clientes = [...new Map(ordens.filter((o) => o.cliente).map((o) => [normalizar(o.cliente), o.cliente])).values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const frotas = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), o])).values()].sort((a, b) => a.serie.localeCompare(b.serie, "pt-BR"));
-  const meses = mesesComOs(ordens);
-  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", mes: meses[0][0], serie: "", cliente: "", marcadas: null, detalhes: true, valores: false });
-  const opt = (v, r, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(r)}</option>`;
-  // As OS do equipamento ou do cliente escolhido (mais novas primeiro: o que importa é a data)
-  const doAlvo = () => f.tipo === "equipamento" ? ordens.filter((o) => f.serie && normalizar(o.serie) === normalizar(f.serie))
-    : f.tipo === "cliente" ? ordens.filter((o) => f.cliente && normalizar(o.cliente) === normalizar(f.cliente)) : [];
+  const clientes = [...new Map(ordens.filter((o) => o.cliente).map((o) => [normalizar(o.cliente), { valor: o.cliente, rotulo: o.cliente }])).values()]
+    .sort((a, b) => a.valor.localeCompare(b.valor, "pt-BR"));
+  const frotas = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), { valor: o.serie, rotulo: `${o.serie} · ${o.aeronave} · ${o.cliente}` }])).values()]
+    .sort((a, b) => a.valor.localeCompare(b.valor, "pt-BR"));
+  const h = new Date(), hoje = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())), inicioMes = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), 1));
+  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", de: inicioMes, ate: hoje, serie: "", cliente: "", marcadas: null, detalhes: true, valores: false });
+  if (!f.de) { f.de = inicioMes; f.ate = hoje; }
+  const campo = () => f.tipo === "equipamento" ? "serie" : "cliente";
+  const opcoes = () => f.tipo === "equipamento" ? frotas : clientes;
+  // Só conta como escolhido quando o texto bate com uma frota/cliente que existe
+  const achado = () => opcoes().find((x) => normalizar(x.valor) === normalizar(f[campo()]));
+  const doAlvo = () => { const a = achado(); if (!a) return [];
+    return ordens.filter((o) => normalizar(f.tipo === "equipamento" ? o.serie : o.cliente) === normalizar(a.valor)).sort((x, y) => y.data - x.data || y.numero - x.numero); };
   const escolhidas = () => {
-    if (f.tipo === "periodo") { const [a, m] = f.mes.split("-").map(Number), ini = Date.UTC(a, m - 1, 1), fim = Date.UTC(a, m, 1);
-      return { lista: ordens.filter((o) => o.data >= ini && o.data < fim).sort((x, y) => x.data - y.data || x.numero - y.numero), p: { texto: nomeMesChave(f.mes) } }; }
+    if (f.tipo === "periodo") {
+      if (!f.de || !f.ate) return { lista: [], p: { texto: "—" }, erro: "Escolha a data inicial e a final." };
+      if (f.de > f.ate) return { lista: [], p: { texto: "—" }, erro: "A data inicial é depois da final." };
+      const ini = diaUtc(f.de), fim = diaUtc(f.ate) + 864e5;
+      return { lista: ordens.filter((o) => o.data >= ini && o.data < fim).sort((x, y) => x.data - y.data || x.numero - y.numero), p: { texto: f.de === f.ate ? data(ini) : `${data(ini)} a ${data(diaUtc(f.ate))}` } };
+    }
     const l = doAlvo().filter((o) => !f.marcadas || f.marcadas.has(o.numero)).sort((x, y) => x.data - y.data || x.numero - y.numero);
     return { lista: l, p: { texto: l.length ? (data(l[0].data) === data(l[l.length - 1].data) ? data(l[0].data) : `${data(l[0].data)} a ${data(l[l.length - 1].data)}`) : "—" } };
   };
-  const pintar = () => {
-    const alvo = doAlvo().sort((a, b) => b.data - a.data || b.numero - a.numero);
-    if (f.tipo !== "periodo" && !f.marcadas) f.marcadas = new Set(alvo.map((o) => o.numero));
-    $("#conteudo").innerHTML = msgHtml() + `<h1>Relatórios</h1><p class="sub">Escolha o tipo, depois o que entra, e gere o PDF ou a planilha.</p>
-      <div class="cartao"><b>1. Tipo de relatório</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-        ${[["periodo", "Por período"], ["equipamento", "Por frota / equipamento"], ["cliente", "Por cliente"]].map(([v, r]) => `<button class="btn ${f.tipo === v ? "" : "linha2"}" data-tipo="${v}">${r}</button>`).join("")}</div></div>
-      <div class="cartao"><b>2. ${f.tipo === "periodo" ? "Mês" : f.tipo === "equipamento" ? "Frota / equipamento" : "Cliente"}</b><div style="margin-top:10px">
-        ${f.tipo === "periodo" ? `<select id="mes" style="width:100%;max-width:360px;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${meses.map(([k, n]) => opt(k, `${nomeMesChave(k)} · ${pl(n, "OS", "OS")}`, f.mes === k)).join("")}</select>
-          <p class="muted" style="margin-top:8px">Entram todas as OS que deram entrada no mês.</p>`
-        : f.tipo === "equipamento" ? `<select id="alvo" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${opt("", "Escolha a frota…")}${frotas.map((o) => opt(o.serie, `${o.serie} · ${o.aeronave} · ${o.cliente}`, normalizar(f.serie) === normalizar(o.serie))).join("")}</select>`
-        : `<select id="alvo" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${opt("", "Escolha o cliente…")}${clientes.map((c) => opt(c, c, normalizar(f.cliente) === normalizar(c))).join("")}</select>`}
-        ${f.tipo !== "periodo" && alvo.length ? `<div style="margin-top:14px"><label class="linha" style="cursor:pointer;font-weight:700"><input type="checkbox" id="todas" ${f.marcadas.size === alvo.length ? "checked" : ""}> Todas as OS (${alvo.length})</label>
-          ${alvo.map((o) => `<label class="linha" style="cursor:pointer;gap:12px"><input type="checkbox" data-n="${Number(o.numero)}" ${f.marcadas.has(o.numero) ? "checked" : ""}>
-            <div class="cresce"><b style="font-size:16px">${data(o.data)}</b> · OS nº ${os4(o.numero)}<div class="muted">${esc(f.tipo === "cliente" ? `${o.aeronave} · ${o.serie}` : o.cliente)} · ${esc(o.categoria || o.tipo || "")}${o.problema ? " — " + esc(o.problema.slice(0, 80)) : ""}</div></div>${selo(o.status)}</label>`).join("")}</div>` : ""}</div></div>
-      <div class="cartao"><b>3. Gerar</b><div class="muted" style="margin:8px 0" id="previa"></div>
-        <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
-        ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
-        <div id="erroRel" class="msg erro" style="display:none"></div>
-        <button class="btn" id="pdf">Gerar PDF</button> <button class="btn linha2" id="xlsx">Exportar Excel (.xlsx)</button>
-        <p class="muted" style="margin-top:8px">No PDF, escolha "Salvar como PDF" no destino da impressão (no celular: Compartilhar › Imprimir › Salvar como PDF).</p></div>`;
-    const prev = () => { const { lista } = escolhidas();
-      $("#previa").innerHTML = `<b>${pl(lista.length, "OS no relatório", "OS no relatório")}</b>` + (lista.length ? ` · ${pl(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamento", "equipamentos")} · ${pl(new Set(lista.map((o) => normalizar(o.cliente))).size, "cliente", "clientes")}` : ""); };
-    prev();
-    document.querySelectorAll("[data-tipo]").forEach((b) => b.onclick = () => { f.tipo = b.dataset.tipo; f.marcadas = null; pintar(); });
-    if ($("#mes")) $("#mes").onchange = () => { f.mes = $("#mes").value; prev(); };
-    if ($("#alvo")) $("#alvo").onchange = () => { f[f.tipo === "equipamento" ? "serie" : "cliente"] = $("#alvo").value; f.marcadas = null; pintar(); };
-    if ($("#todas")) $("#todas").onchange = () => { f.marcadas = $("#todas").checked ? new Set(alvo.map((o) => o.numero)) : new Set(); pintar(); };
+  const estilo = 'style="padding:10px;border:1.5px solid #C7CCD6;border-radius:10px;font-size:15px"';
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Relatórios</h1><p class="sub">Escolha o tipo, depois o que entra, e gere o PDF ou a planilha.</p>
+    <div class="cartao"><b>1. Tipo de relatório</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      ${[["periodo", "Por período"], ["equipamento", "Por frota / equipamento"], ["cliente", "Por cliente"]].map(([v, r]) => `<button class="btn ${f.tipo === v ? "" : "linha2"}" data-tipo="${v}">${r}</button>`).join("")}</div></div>
+    <div class="cartao"><b>2. ${f.tipo === "periodo" ? "Período" : f.tipo === "equipamento" ? "Frota / equipamento" : "Cliente"}</b><div style="margin-top:10px">
+      ${f.tipo === "periodo" ? `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><label class="campo" style="margin:0">De<input id="de" type="date" value="${esc(f.de)}" ${estilo}></label>
+          <label class="campo" style="margin:0">Até<input id="ate" type="date" value="${esc(f.ate)}" ${estilo}></label></div>
+          <p class="muted" style="margin-top:8px">Entram todas as OS que deram entrada nesse intervalo.</p>`
+        : `<input id="alvo" autocomplete="off" value="${esc(f[campo()])}" placeholder="${f.tipo === "equipamento" ? "Digite a frota ou o nº de série" : "Digite o nome do cliente"}" ${estilo.replace('style="', 'style="width:100%;')}>
+          <div id="sug"></div><div id="lista"></div>`}</div></div>
+    <div class="cartao"><b>3. Gerar</b><div class="muted" style="margin:8px 0" id="previa"></div>
+      <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
+      ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
+      <div id="erroRel" class="msg erro" style="display:none"></div>
+      <button class="btn" id="pdf">Gerar PDF</button> <button class="btn linha2" id="xlsx">Exportar Excel (.xlsx)</button>
+      <p class="muted" style="margin-top:8px">No PDF, escolha "Salvar como PDF" no destino da impressão (no celular: Compartilhar › Imprimir › Salvar como PDF).</p></div>`;
+
+  const prev = () => { const r = escolhidas();
+    $("#previa").innerHTML = r.erro ? esc(r.erro) : `<b>${pl(r.lista.length, "OS no relatório", "OS no relatório")}</b>` + (r.lista.length ? ` · ${pl(new Set(r.lista.map((o) => normalizar(o.serie))).size, "equipamento", "equipamentos")} · ${pl(new Set(r.lista.map((o) => normalizar(o.cliente))).size, "cliente", "clientes")}` : ""); };
+  // Sugestões enquanto digita (toque para completar) e, achado o alvo, as OS dele para marcar
+  const pintarAlvo = () => {
+    const t = normalizar(f[campo()]), a = achado();
+    $("#sug").innerHTML = !t || a ? "" : (() => { const l = opcoes().filter((x) => normalizar(x.rotulo).includes(t)).slice(0, 8);
+      return l.length ? `<div style="border:1px solid var(--linha);border-radius:10px;margin-top:6px;overflow:hidden">${l.map((x) => `<div class="linha clicavel" data-sug="${esc(x.valor)}" style="cursor:pointer;padding:10px 12px;margin:0">${esc(x.rotulo)}</div>`).join("")}</div>`
+        : `<p class="muted" style="margin-top:8px">Nenhum${f.tipo === "cliente" ? " cliente" : "a frota"} encontrad${f.tipo === "cliente" ? "o" : "a"} com esse nome.</p>`; })();
+    document.querySelectorAll("[data-sug]").forEach((d) => d.onclick = () => { f[campo()] = d.dataset.sug; $("#alvo").value = d.dataset.sug; f.marcadas = null; pintarAlvo(); });
+    const alvo = doAlvo();
+    if (alvo.length && !f.marcadas) f.marcadas = new Set(alvo.map((o) => o.numero));
+    $("#lista").innerHTML = !alvo.length ? "" : `<div style="margin-top:14px"><label class="linha" style="cursor:pointer;font-weight:700"><input type="checkbox" id="todas" ${f.marcadas.size === alvo.length ? "checked" : ""}> Todas as OS (${alvo.length})</label>
+      ${alvo.map((o) => `<label class="linha" style="cursor:pointer;gap:12px"><input type="checkbox" data-n="${Number(o.numero)}" ${f.marcadas.has(o.numero) ? "checked" : ""}>
+        <div class="cresce"><b style="font-size:16px">${data(o.data)}</b> · OS nº ${os4(o.numero)}<div class="muted">${esc(f.tipo === "cliente" ? `${o.aeronave} · ${o.serie}` : o.cliente)} · ${esc(o.categoria || o.tipo || "")}${o.problema ? " — " + esc(o.problema.slice(0, 80)) : ""}</div></div>${selo(o.status)}</label>`).join("")}</div>`;
+    if ($("#todas")) $("#todas").onchange = () => { f.marcadas = $("#todas").checked ? new Set(alvo.map((o) => o.numero)) : new Set(); pintarAlvo(); };
     document.querySelectorAll("[data-n]").forEach((c) => c.onchange = () => { const n = Number(c.dataset.n); c.checked ? f.marcadas.add(n) : f.marcadas.delete(n);
       $("#todas").checked = f.marcadas.size === alvo.length; prev(); });
-    $("#det").onchange = () => { f.detalhes = $("#det").checked; };
-    if ($("#val")) $("#val").onchange = () => { f.valores = $("#val").checked; };
-    const preparar = () => {
-      $("#erroRel").style.display = "none";
-      if (f.tipo === "equipamento" && !f.serie) throw new Error("Escolha a frota / equipamento.");
-      if (f.tipo === "cliente" && !f.cliente) throw new Error("Escolha o cliente.");
-      const r = escolhidas();
-      if (!r.lista.length) throw new Error(f.tipo === "periodo" ? "Nenhuma OS nesse mês." : "Marque pelo menos uma OS.");
-      const filtros = f.tipo === "periodo" ? `Período: ${r.p.texto}` : `${pl(r.lista.length, "OS escolhida", "OS escolhidas")} · ${r.p.texto}`;
-      return { ...r, filtros };
-    };
-    const falhar = (e) => { $("#erroRel").style.display = "block"; $("#erroRel").textContent = e.message; };
-    $("#pdf").onclick = () => { try { const r = preparar(); imprimirRelatorio(f, r, valores && f.valores);
-      auditarAqui(`Gerou relatório em PDF (${({ periodo: "período", equipamento: "frota " + f.serie, cliente: "cliente " + f.cliente })[f.tipo]}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
-    $("#xlsx").onclick = () => { try { const r = preparar(); baixarExcel(r.lista, { texto: f.tipo === "periodo" ? r.p.texto : (f.tipo === "equipamento" ? f.serie : f.cliente) }, valores);
-      auditarAqui(`Exportou planilha Excel (${pl(r.lista.length, "OS", "OS")}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+    prev();
   };
-  if (!meses.some(([k]) => k === f.mes)) f.mes = meses[0][0];
-  pintar();
+  document.querySelectorAll("[data-tipo]").forEach((b) => b.onclick = () => { f.tipo = b.dataset.tipo; f.marcadas = null; relatorios(); });
+  if ($("#de")) { $("#de").onchange = () => { f.de = $("#de").value; prev(); }; $("#ate").onchange = () => { f.ate = $("#ate").value; prev(); }; prev(); }
+  if ($("#alvo")) { $("#alvo").oninput = () => { f[campo()] = $("#alvo").value; f.marcadas = null; pintarAlvo(); }; pintarAlvo(); }
+  $("#det").onchange = () => { f.detalhes = $("#det").checked; };
+  if ($("#val")) $("#val").onchange = () => { f.valores = $("#val").checked; };
+  const preparar = () => {
+    $("#erroRel").style.display = "none";
+    if (f.tipo !== "periodo" && !achado()) throw new Error(f.tipo === "equipamento" ? "Digite e escolha a frota / equipamento." : "Digite e escolha o cliente.");
+    const r = escolhidas();
+    if (r.erro) throw new Error(r.erro);
+    if (!r.lista.length) throw new Error(f.tipo === "periodo" ? "Nenhuma OS nesse período." : "Marque pelo menos uma OS.");
+    return { ...r, filtros: f.tipo === "periodo" ? `Período: ${r.p.texto}` : `${pl(r.lista.length, "OS escolhida", "OS escolhidas")} · ${r.p.texto}` };
+  };
+  const falhar = (e) => { $("#erroRel").style.display = "block"; $("#erroRel").textContent = e.message; };
+  $("#pdf").onclick = () => { try { const r = preparar(); const fr = { ...f, serie: achado()?.valor || f.serie, cliente: achado()?.valor || f.cliente };
+    imprimirRelatorio(fr, r, valores && f.valores);
+    auditarAqui(`Gerou relatório em PDF (${({ periodo: "período", equipamento: "frota " + fr.serie, cliente: "cliente " + fr.cliente })[f.tipo]}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+  $("#xlsx").onclick = () => { try { const r = preparar(); baixarExcel(r.lista, { texto: f.tipo === "periodo" ? r.p.texto : achado().valor }, valores);
+    auditarAqui(`Exportou planilha Excel (${pl(r.lista.length, "OS", "OS")}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
 }
 
 // ---------- PDF: monta a página de impressão e abre "Salvar como PDF" ----------
@@ -1117,7 +1128,7 @@ function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
         data(l[l.length - 1].data), esc((contar(l, (o) => o.finalizacao?.tecnicoNome)[0] || ["—"])[0])]))}
       <h2>O que mais precisou</h2>${ranking(contar(lista, (o) => o.categoria || o.tipo), "Categoria")}`;
   } else {
-    titulo = `Resumo de ${p.texto}`;
+    titulo = `Resumo de ${p.texto}`.replace("Resumo de ", p.texto.includes(" a ") ? "Resumo de " : "Resumo do dia ");
     corpo = `<div class="rel-kpis">${kpi(lista.length, "OS registradas")}${kpi(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamentos")}${kpi(new Set(lista.map((o) => normalizar(o.cliente))).size, "clientes")}${kpi(lista.filter((o) => o.status === "Entregue").length, "entregues")}
         ${kpi(lista.filter((o) => o.status !== "Entregue").length, "em aberto")}${kpi(retornos, "retornos")}${kpi(horasDe(minutos) + " h", "de mão de obra")}${kpi(lista.filter((o) => o.tipo === "Preventiva").length, "preventivas")}</div>
       <div class="dois" style="gap:16px"><div><h2>O que mais quebrou</h2>${ranking(contar(lista, (o) => o.categoria), "Categoria")}</div><div><h2>Quem arrumou</h2>${ranking(contar(lista, (o) => o.finalizacao?.tecnicoNome), "Técnico")}</div>

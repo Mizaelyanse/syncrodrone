@@ -25,10 +25,10 @@ enum class TipoRelatorio(val rotulo: String) {
     Periodo("Por período"), Equipamento("Por frota / equipamento"), Cliente("Por cliente"),
 }
 
-/** Período: só o mês. Frota e cliente: só o alvo, e as OS marcadas dele (null = todas). */
+/** Período: de uma data até outra. Frota e cliente: só o alvo, e as OS marcadas dele (null = todas). */
 data class FiltroRelatorio(
     val tipo: TipoRelatorio = TipoRelatorio.Periodo,
-    val ano: Int = 0, val mes: Int = 0, // mês escolhido (0 = janeiro)
+    val de: Long? = null, val ate: Long? = null, // meia-noite UTC, como o seletor de data devolve
     val serie: String = "", val cliente: String = "",
     val marcadas: Set<Int>? = null,
     val detalhes: Boolean = true, val valores: Boolean = false,
@@ -46,17 +46,11 @@ object Relatorio {
     class Resultado(val lista: List<OrdemServico>, val periodo: Periodo, val filtros: String)
 
     fun nomeMes(ano: Int, mes: Int) = "${MESES[mes]} de $ano"
-    private fun anoMes(ms: Long) = Calendar.getInstance(utc).apply { timeInMillis = ms }.let { it.get(Calendar.YEAR) to it.get(Calendar.MONTH) }
-
-    /** Meses que têm OS (mais novos primeiro), sempre com o mês atual. */
-    fun meses(ordens: List<OrdemServico>, agora: Long = System.currentTimeMillis()): List<Triple<Int, Int, Int>> {
-        val c = Calendar.getInstance().apply { timeInMillis = agora }
-        val m = ordens.groupingBy { anoMes(it.data) }.eachCount().toMutableMap()
-        m.putIfAbsent(c.get(Calendar.YEAR) to c.get(Calendar.MONTH), 0)
-        return m.entries.sortedWith(compareByDescending<Map.Entry<Pair<Int, Int>, Int>> { it.key.first }.thenByDescending { it.key.second })
-            .map { Triple(it.key.first, it.key.second, it.value) }
-    }
-
+    /** Hoje e o dia 1º do mês, à meia-noite UTC (o formato do seletor de data). */
+    fun hojeUtc(agora: Long = System.currentTimeMillis()) = Calendar.getInstance().apply { timeInMillis = agora }.let { c ->
+        Calendar.getInstance(utc).apply { clear(); set(c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH)) }.timeInMillis }
+    fun inicioDoMes(agora: Long = System.currentTimeMillis()) = Calendar.getInstance().apply { timeInMillis = agora }.let { c ->
+        Calendar.getInstance(utc).apply { clear(); set(c.get(Calendar.YEAR), c.get(Calendar.MONTH), 1) }.timeInMillis }
     /** As OS do equipamento ou do cliente escolhido, mais novas primeiro. */
     fun doAlvo(ordens: List<OrdemServico>, f: FiltroRelatorio) = when (f.tipo) {
         TipoRelatorio.Equipamento -> ordens.filter { f.serie.isNotBlank() && normalizar(it.serie) == normalizar(f.serie) }
@@ -67,8 +61,11 @@ object Relatorio {
     fun escolhidas(ordens: List<OrdemServico>, f: FiltroRelatorio): Resultado {
         val ordem = compareBy<OrdemServico> { it.data }.thenBy { it.numero }
         if (f.tipo == TipoRelatorio.Periodo) {
-            val l = ordens.filter { anoMes(it.data) == (f.ano to f.mes) }.sortedWith(ordem)
-            val t = nomeMes(f.ano, f.mes)
+            val de = f.de ?: throw ErroServidor("Escolha a data inicial.")
+            val ate = f.ate ?: throw ErroServidor("Escolha a data final.")
+            if (de > ate) throw ErroServidor("A data inicial é depois da final.")
+            val l = ordens.filter { it.data >= de && it.data < ate + 86_400_000 }.sortedWith(ordem)
+            val t = if (dia(de) == dia(ate)) dia(de) else "${dia(de)} a ${dia(ate)}"
             return Resultado(l, Periodo(t), "Período: $t")
         }
         val l = doAlvo(ordens, f).filter { f.marcadas == null || it.numero in f.marcadas }.sortedWith(ordem)
@@ -81,14 +78,14 @@ object Relatorio {
         if (f.tipo == TipoRelatorio.Equipamento && f.serie.isBlank()) throw ErroServidor("Escolha a frota / equipamento.")
         if (f.tipo == TipoRelatorio.Cliente && f.cliente.isBlank()) throw ErroServidor("Escolha o cliente.")
         val r = escolhidas(ordens, f)
-        if (r.lista.isEmpty()) throw ErroServidor(if (f.tipo == TipoRelatorio.Periodo) "Nenhuma OS nesse mês." else "Marque pelo menos uma OS.")
+        if (r.lista.isEmpty()) throw ErroServidor(if (f.tipo == TipoRelatorio.Periodo) "Nenhuma OS nesse período." else "Marque pelo menos uma OS.")
         return r
     }
 
     fun titulo(f: FiltroRelatorio, r: Resultado) = when (f.tipo) {
         TipoRelatorio.Equipamento -> "Histórico do equipamento ${r.lista.last().serie}"
         TipoRelatorio.Cliente -> "Histórico do cliente ${r.lista.first().cliente}"
-        TipoRelatorio.Periodo -> "Resumo de ${r.periodo.texto}"
+        TipoRelatorio.Periodo -> (if (" a " in r.periodo.texto) "Resumo de " else "Resumo do dia ") + r.periodo.texto
     }
 
     fun nomeArquivo(f: FiltroRelatorio, r: Resultado, ext: String) =

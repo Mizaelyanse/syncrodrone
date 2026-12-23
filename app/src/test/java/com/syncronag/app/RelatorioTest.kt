@@ -21,11 +21,13 @@ class RelatorioTest {
         os(3, dia(2026, 11, 9), "Sítio Verde", "SN-2"), os(4, dia(2026, 11, 20), "fazenda boa", "SN-3"),
     )
 
-    @Test fun `periodo pega tudo do mes, sem outros filtros`() {
-        val r = Relatorio.escolhidas(ordens, FiltroRelatorio(ano = 2026, mes = 11))
-        assertEquals(listOf(2, 3, 4), r.lista.map { it.numero })
-        assertEquals("Período: dezembro de 2026", r.filtros)
-        assertEquals(listOf(2026 to 11, 2026 to 10), Relatorio.meses(ordens, dia(2026, 11, 23)).map { it.first to it.second })
+    @Test fun `periodo pega tudo de uma data ate a outra, inclusive o ultimo dia`() {
+        val r = Relatorio.escolhidas(ordens, FiltroRelatorio(de = dia(2026, 11, 2), ate = dia(2026, 11, 9)))
+        assertEquals(listOf(2, 3), r.lista.map { it.numero })
+        assertEquals("Período: 02/12/2026 a 09/12/2026", r.filtros)
+        assertEquals(listOf(1, 2, 3, 4), Relatorio.escolhidas(ordens, FiltroRelatorio(de = dia(2026, 10, 1), ate = dia(2026, 11, 31))).lista.map { it.numero })
+        assertThrows(ErroServidor::class.java) { Relatorio.preparar(ordens, FiltroRelatorio(de = dia(2026, 11, 9), ate = dia(2026, 11, 2))) }
+        assertThrows(ErroServidor::class.java) { Relatorio.preparar(ordens, FiltroRelatorio(de = dia(2027, 0, 1), ate = dia(2027, 0, 5))) }
     }
 
     @Test fun `frota e cliente - todas marcadas por padrao, e so as marcadas quando escolhe`() {
