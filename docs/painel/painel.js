@@ -63,7 +63,7 @@ const clienteDe = (l) => ({ ...l.dados, id: String(l.id) });
 const hojeUtc = () => { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); };
 const PERMISSOES = [
   ["tecnicos", "Técnicos e unidades"], ["estoque", "Estoque (cadastrar peças, preços)"], ["financeiro", "Financeiro (orçamentos, cobrança, valor da hora)"],
-  ["graficos", "Gráficos"], ["auditoria", "Auditoria"], ["regras", "Regras da oficina"], ["planilhas", "Exportar planilhas"], ["plugins", "Pedir plugins"],
+  ["graficos", "Gráficos"], ["auditoria", "Auditoria"], ["regras", "Regras da oficina"], ["planilhas", "Relatórios (PDF e Excel)"], ["plugins", "Pedir plugins"],
 ];
 const PLUGINS = [["estoque", "Estoque e Financeiro"], ["acompanhamento", "Acompanhamento do cliente"], ["clientes", "Clientes e frota"], ["fotos", "Fotos na OS"]];
 const STATUS = {
@@ -136,6 +136,7 @@ function menu() {
     ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"]]
     : [["#registrar", "Registrar OS"], ["#andamento", "OS em andamento"], ["#registros", "Histórico"],
        ...(eu.papel === "ADM" ? [["#avisos", "Avisos"]] : []), ...(pode("graficos") ? [["#graficos", "Gráficos"]] : []),
+       ...(pode("planilhas") ? [["#relatorios", "Relatórios"]] : []),
        ...(eu.papel === "ADM" ? [["#meusplugins", "Plugins"]] : []), ...(pode("tecnicos") ? [["#tecnicos", "Técnicos"]] : []),
        ...(pode("auditoria") ? [["#auditoria", "Auditoria"]] : []), ...(eu.papel === "ADM" ? [["#config", "Configurações"]] : [])];
   return itens.map(([k, r]) => `<a href="${k}" class="${h.startsWith(k) ? "ativo" : ""}">${r}${k === "#notificacoes" || k === "#avisos" ? ' <span id="contador" class="contador"></span>' : ""}</a>`).join("");
@@ -146,9 +147,12 @@ async function desenhar() {
   const eu = estado.eu;
   const quem = eu.papel === "SUPORTE" ? `Suporte / ${esc(eu.nome)}` : `${esc(estado.empresa.nome)} / ${esc(eu.nome)}`;
   $("#app").innerHTML = `
-  <header><img src="../logo.png" alt=""><span class="marca">SYNCRONAG</span><span class="quem">${quem}</span><button id="sair">Sair</button></header>
+  <header><button class="menu-btn" id="menuBtn">☰ Menu</button><img src="../logo.png" alt=""><span class="marca">SYNCRONAG</span><span class="quem">${quem}</span><button id="sair">Sair</button></header>
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
+  // Celular: o menu abre por cima e fecha ao escolher
+  $("#menuBtn").onclick = () => $("nav").classList.toggle("aberto");
+  $("nav").onclick = (e) => { if (e.target.closest("a")) $("nav").classList.remove("aberto"); };
   if (eu.papel === "SUPORTE") contarNotificacoes();
   // Itens de plugin: só aparecem com o plugin ligado (e a caixinha liberada, no caso de Estoque e Financeiro)
   if (eu.papel !== "SUPORTE") pluginsAtivos().then((a) => {
@@ -160,7 +164,7 @@ async function desenhar() {
   if (eu.papel === "ADM") ler("avisos", "lido=eq.false").then((l) => { const el = $("#contador"); if (el) el.textContent = l.length || ""; }).catch(() => {});
   const [rota, arg] = location.hash.slice(1).split("/");
   // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
-  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa, estoque: estoqueTela, financeiro: financeiroTela };
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa, estoque: estoqueTela, financeiro: financeiroTela, relatorios };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
 }
@@ -893,7 +897,7 @@ async function financeiroTela() {
   const lucroMes = faturadoMes.reduce((t, x) => t + x.c.total - x.o.cobranca.itens.reduce((s, i) => s + i.custo * i.qtd, 0), 0);
   const br = (v) => Number(v || 0).toFixed(2).replace(".", ",");
   $("#conteudo").innerHTML = msgHtml() + `<h1>Financeiro</h1><p class="sub">Orçamentos, cobranças e valor da hora de mão de obra.</p>
-    <div class="grade" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+    <div class="grade kpis" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
       ${[["A receber", reais(aReceber.reduce((t, x) => t + x.c.saldo, 0)), pl(aReceber.length, "OS", "OS")], ["Recebido no mês", reais(recebidoMes), ""],
         ["Faturado no mês", reais(faturadoMes.reduce((t, x) => t + x.c.total, 0)), "lucro bruto " + reais(lucroMes)], ["Aguardando aprovação", aguardando.length, "orçamentos"]]
         .map(([r, v, s]) => `<div class="cartao" style="margin:0"><div class="muted">${r}</div><div style="font-size:24px;font-weight:800">${v}</div><div class="muted">${s}</div></div>`).join("")}</div>
@@ -988,6 +992,239 @@ async function financeiroDaOs(o) {
         if (v <= 0) throw new Error("Informe o valor recebido.");
         const saldo = contas(a.cobranca).saldo; if (v > saldo + 0.005) throw new Error(`Valor maior que o saldo (${reais(saldo)}).`);
         a.cobranca = { ...a.cobranca, pagamentos: [...(a.cobranca.pagamentos || []), { valor: v, forma: f, em: Date.now(), por: estado.eu.nome, obs: ob }] }; }); }; };
+}
+
+// ======================= Relatórios (PDF personalizado e Excel) =======================
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const diaUtc = (iso) => { const [a, m, d] = iso.split("-").map(Number); return Date.UTC(a, m - 1, d); };
+const isoDe = (ms) => new Date(ms).toISOString().slice(0, 10);
+const horasDe = (min) => Math.round((min || 0) / 6) / 10;
+const grupoStatus = (o) => o.status === "Entregue" ? "Entregue" : o.status === "Pronto" ? "Pronto" : (GRUPO[o.status] ?? 0) === 0 ? "Recebido" : "Em trabalho";
+const contar = (lista, chave) => { const m = new Map(); lista.forEach((x) => { const k = chave(x); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
+const pecasDe = (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])];
+
+/** Período escolhido -> [início, fim] (ms UTC, fim exclusivo) e o texto que vai no relatório. */
+function periodo(f) {
+  const hoje = new Date(), a = hoje.getFullYear(), m = hoje.getMonth();
+  if (f.per === "mes" || f.per === "anterior" || f.per === "escolher") {
+    let [ano, mes] = f.per === "mes" ? [a, m] : f.per === "anterior" ? (m ? [a, m - 1] : [a - 1, 11]) : (f.mes || `${a}-${m + 1}`).split("-").map((x, i) => Number(x) - i);
+    return { ini: Date.UTC(ano, mes, 1), fim: Date.UTC(ano, mes + 1, 1), texto: `${MESES[mes]} de ${ano}` };
+  }
+  if (f.per === "datas") {
+    if (!f.de || !f.ate) throw new Error("Escolha a data inicial e a final.");
+    if (f.de > f.ate) throw new Error("A data inicial é depois da final.");
+    return { ini: diaUtc(f.de), fim: diaUtc(f.ate) + 864e5, texto: `${data(diaUtc(f.de))} a ${data(diaUtc(f.ate))}` };
+  }
+  if (f.per === "ano") return { ini: Date.UTC(a, 0, 1), fim: Date.UTC(a + 1, 0, 1), texto: `ano de ${a}` };
+  return { ini: 0, fim: 9e15, texto: "todo o período" };
+}
+
+function filtrarOs(ordens, f) {
+  const p = periodo(f), cli = normalizar(f.cliente), sn = normalizar(f.serie);
+  const l = ordens.filter((o) => o.data >= p.ini && o.data < p.fim
+    && (!cli || normalizar(o.cliente) === cli) && (!sn || normalizar(o.serie) === sn)
+    && (!f.unidade || o.unidadeId === f.unidade)
+    && (!f.tecnico || o.tecnicoId === f.tecnico || o.finalizacao?.tecnicoId === f.tecnico)
+    && (!f.status || (f.status === "abertas" ? o.status !== "Entregue" : o.status === "Entregue")));
+  return { lista: l.sort((a, b) => a.data - b.data || a.numero - b.numero), p };
+}
+
+function textoFiltros(f, p, unidades, pessoas) {
+  return [`Período: ${p.texto}`, f.cliente && `Cliente: ${f.cliente}`, f.serie && `Frota/SN: ${f.serie}`,
+    f.unidade && `Unidade: ${unidades.find((u) => u.id === f.unidade)?.nome}`, f.tecnico && `Técnico: ${pessoas.find((x) => x.id === f.tecnico)?.nome}`,
+    f.status && (f.status === "abertas" ? "Só em aberto" : "Só entregues")].filter(Boolean).join(" · ");
+}
+
+async function relatorios() {
+  if (!pode("planilhas")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
+  const [linhas, unidades, pessoas, ativos] = await Promise.all([ler("ordens", "order=numero.desc"), ler("unidades", "order=nome"),
+    ler("perfis", "excluido=eq.false&order=nome"), pluginsAtivos()]);
+  const ordens = linhas.map(osDe), valores = ativos.has("estoque") && pode("financeiro");
+  const clientes = [...new Set(ordens.map((o) => o.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const equipamentos = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), o])).values()];
+  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", per: "mes", detalhes: true });
+  const opt = (v, r, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(r)}</option>`;
+  const hoje = new Date(), mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Relatórios</h1><p class="sub">Escolha os filtros e gere o PDF (para imprimir ou enviar) ou a planilha do Excel.</p>
+    <div class="cartao"><b>1. O que você quer saber?</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${[["periodo", "Resumo de um período"], ["equipamento", "Histórico de um equipamento"], ["cliente", "Histórico de um cliente"]]
+        .map(([v, r]) => `<label class="btn ${f.tipo === v ? "" : "linha2"}" style="cursor:pointer"><input type="radio" name="tipo" value="${v}" ${f.tipo === v ? "checked" : ""} style="display:none">${r}</label>`).join("")}</div>
+      <p class="muted" id="explica" style="margin-top:8px"></p></div>
+    <div class="cartao"><b>2. Filtros</b><div class="dois" style="margin-top:10px">
+      <label class="campo">Período<select id="per">${[["mes", "Este mês"], ["anterior", "Mês passado"], ["escolher", "Escolher o mês"], ["datas", "Entre duas datas"], ["ano", "Este ano"], ["tudo", "Todo o período"]].map(([v, r]) => opt(v, r, f.per === v)).join("")}</select></label>
+      <label class="campo" id="lmes">Mês<input id="mes" type="month" value="${esc(f.mes || mesAtual)}"></label>
+      <label class="campo" id="lde">De<input id="de" type="date" value="${esc(f.de || "")}"></label><label class="campo" id="late">Até<input id="ate" type="date" value="${esc(f.ate || isoDe(Date.now()))}"></label>
+      <label class="campo" id="lcli">Cliente<input id="cli" list="relCli" value="${esc(f.cliente || "")}" placeholder="Todos os clientes"></label>
+      <label class="campo" id="lsn">Equipamento (frota / nº de série)<input id="sn" list="relSn" value="${esc(f.serie || "")}" placeholder="Todos os equipamentos"></label>
+      <label class="campo">Unidade<select id="uni">${opt("", "Todas")}${unidades.map((u) => opt(u.id, u.nome, f.unidade === u.id)).join("")}</select></label>
+      <label class="campo">Técnico<select id="tec">${opt("", "Todos")}${pessoas.filter((x) => x.papel !== "SUPORTE").map((x) => opt(x.id, x.nome, f.tecnico === x.id)).join("")}</select></label>
+      <label class="campo">Situação<select id="st">${opt("", "Todas")}${opt("abertas", "Só em aberto", f.status === "abertas")}${opt("entregues", "Só entregues", f.status === "entregues")}</select></label></div>
+      <datalist id="relCli">${clientes.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
+      <datalist id="relSn">${equipamentos.map((o) => `<option value="${esc(o.serie)}">${esc(o.aeronave)} · ${esc(o.cliente)}</option>`).join("")}</datalist></div>
+    <div class="cartao"><b>3. Gerar</b><div id="previa" class="muted" style="margin:8px 0"></div>
+      <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
+      ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
+      <div id="erroRel" class="msg erro" style="display:none"></div>
+      <button class="btn" id="pdf">Gerar PDF</button> <button class="btn linha2" id="xlsx">Exportar Excel (.xlsx)</button>
+      <p class="muted" style="margin-top:8px">No PDF, escolha "Salvar como PDF" na janela de impressão (no celular: Compartilhar › Imprimir › Salvar como PDF).</p></div>`;
+
+  const lerFiltros = () => Object.assign(f, { tipo: document.querySelector('[name="tipo"]:checked').value, per: $("#per").value, mes: $("#mes").value, de: $("#de").value, ate: $("#ate").value,
+    cliente: $("#cli").value.trim(), serie: $("#sn").value.trim(), unidade: $("#uni").value, tecnico: $("#tec").value, status: $("#st").value,
+    detalhes: $("#det").checked, valores: !!$("#val")?.checked });
+  const explica = { periodo: "Quantas OS entraram, quais equipamentos, o que mais quebrou, peças usadas e quem trabalhou.",
+    equipamento: "Todas as vezes que o equipamento veio para a oficina: o que tinha, o que foi feito, peças e quem arrumou.",
+    cliente: "Todos os equipamentos do cliente, quantas vezes cada um veio, o que foi feito e quem arrumou." };
+  const atualizar = () => {
+    lerFiltros();
+    document.querySelectorAll('[name="tipo"]').forEach((r) => r.parentElement.className = "btn" + (r.checked ? "" : " linha2"));
+    $("#explica").textContent = explica[f.tipo];
+    $("#lmes").style.display = f.per === "escolher" ? "" : "none";
+    $("#lde").style.display = $("#late").style.display = f.per === "datas" ? "" : "none";
+    try { const { lista } = filtrarOs(ordens, f);
+      $("#previa").innerHTML = `<b>${pl(lista.length, "OS encontrada", "OS encontradas")}</b> · ${pl(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamento", "equipamentos")} · ${pl(new Set(lista.map((o) => normalizar(o.cliente))).size, "cliente", "clientes")}`;
+    } catch (e) { $("#previa").textContent = e.message; }
+  };
+  document.querySelectorAll("#conteudo input, #conteudo select").forEach((e) => { e.oninput = e.onchange = atualizar; });
+  atualizar();
+
+  const preparar = () => {
+    lerFiltros(); $("#erroRel").style.display = "none";
+    if (f.tipo === "equipamento" && !f.serie) throw new Error("Escolha o equipamento (frota / nº de série).");
+    if (f.tipo === "cliente" && !f.cliente) throw new Error("Escolha o cliente.");
+    const r = filtrarOs(ordens, f);
+    if (!r.lista.length) throw new Error("Nenhuma OS com esses filtros.");
+    return { ...r, filtros: textoFiltros(f, r.p, unidades, pessoas) };
+  };
+  const falhar = (e) => { $("#erroRel").style.display = "block"; $("#erroRel").textContent = e.message; };
+  $("#pdf").onclick = () => { try { const r = preparar(); imprimirRelatorio(f, r, valores && f.valores);
+    auditarAqui(`Gerou relatório em PDF (${({ periodo: "resumo do período", equipamento: "equipamento " + f.serie, cliente: "cliente " + f.cliente })[f.tipo]}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+  $("#xlsx").onclick = () => { try { const r = preparar(); baixarExcel(r.lista, r.p, valores);
+    auditarAqui(`Exportou planilha Excel (${pl(r.lista.length, "OS", "OS")}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+}
+
+// ---------- PDF: monta a página de impressão e abre "Salvar como PDF" ----------
+function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
+  const kpi = (n, r) => `<div><b>${n}</b><span>${r}</span></div>`;
+  const tabela = (cab, linhas) => linhas.length ? `<table><tr>${cab.map((c) => `<th>${c}</th>`).join("")}</tr>${linhas.map((l) => `<tr>${l.map((c) => `<td>${c}</td>`).join("")}</tr>`).join("")}</table>` : '<p class="muted">—</p>';
+  const ranking = (pares, rot, max = 10) => tabela([rot, "Vezes"], pares.slice(0, max).map(([k, n]) => [esc(k), n]));
+  const pecasRank = () => { const m = new Map(); lista.forEach((o) => pecasDe(o).forEach((x) => { const k = x.nome.trim(); m.set(k, (m.get(k) || 0) + Number(x.quantidade || 1)); }));
+    return [...m].sort((a, b) => b[1] - a[1]); };
+  const minutos = lista.reduce((t, o) => t + (o.finalizacao?.minutos || 0), 0);
+  const retornos = lista.filter((o) => o.retorno).length;
+  const quemFez = (o) => o.finalizacao ? `${esc(o.finalizacao.tecnicoNome)}` : "—";
+  const total = (o) => o.cobranca ? contas(o.cobranca) : null;
+  const somaValores = () => { const c = lista.map(total).filter(Boolean); return { total: c.reduce((t, x) => t + x.total, 0), pago: c.reduce((t, x) => t + x.pago, 0), saldo: c.reduce((t, x) => t + x.saldo, 0) }; };
+  const detalheOs = (o) => {
+    const fz = o.finalizacao, en = o.entrega, v = comValores && total(o);
+    return `<div class="rel-os"><div class="t"><span>OS nº ${os4(o.numero)}</span><span>${data(o.data)}</span><span>${esc((STATUS[o.status] || [o.status])[0])}</span></div>
+      <div class="kv"><div>Cliente</div><div>${esc(o.cliente)}</div><div>Equipamento</div><div>${esc(o.aeronave)} · ${esc(o.serie)}</div>
+        <div>Manutenção</div><div>${o.tipo === "Corretiva" ? "Corretiva" : "Preventiva"}${o.categoria ? " · " + esc(o.categoria) : ""}${o.retorno ? " · <b>retorno</b>" : ""}</div>
+        ${o.problema ? `<div>Problema</div><div>${esc(o.problema)}</div>` : ""}
+        <div>Recebido por</div><div>${esc(o.tecnicoNome)} · ${esc(o.unidadeNome)}</div>
+        ${fz ? `<div>Serviço executado</div><div>${esc(fz.servico)}</div><div>Quem arrumou</div><div>${esc(fz.tecnicoNome)} em ${dataHora(fz.assinadaEm)} · ${horasTxt(fz.minutos || 0)} de mão de obra</div>` : ""}
+        <div>Peças</div><div>${pecasDe(o).map((x) => `${Number(x.quantidade)}× ${esc(x.nome)}`).join(", ") || "Nenhuma"}</div>
+        ${en ? `<div>Entregue</div><div>${dataHora(en.em)} · retirado por ${esc(en.retiradoPor)}</div>` : ""}
+        ${v ? `<div>Valores</div><div>Total ${reais(v.total)} · pago ${reais(v.pago)}${v.saldo > 0.005 ? " · saldo " + reais(v.saldo) : ""}</div>` : ""}</div></div>`;
+  };
+  let titulo, corpo;
+  if (f.tipo === "equipamento") {
+    const o0 = lista[lista.length - 1];
+    titulo = `Histórico do equipamento ${o0.serie}`;
+    corpo = `<div class="rel-filtros"><b>${esc(o0.aeronave)}</b> · Frota/SN <b>${esc(o0.serie)}</b> · Cliente: ${esc(o0.cliente)}</div>
+      <div class="rel-kpis">${kpi(lista.length, "vezes na oficina")}${kpi(retornos, "retornos")}${kpi(horasDe(minutos) + " h", "de mão de obra")}${kpi(data(lista[0].data), "primeira entrada")}</div>
+      <h2>Linha do tempo</h2>${tabela(["OS", "Entrada", "O que tinha", "O que foi feito", "Quem arrumou", "Situação"], lista.map((o) => [os4(o.numero), data(o.data),
+        esc(o.categoria || o.tipo) + (o.problema ? `<br><span style="color:#666">${esc(o.problema)}</span>` : ""), esc(o.finalizacao?.servico || "—"), quemFez(o), esc((STATUS[o.status] || [o.status])[0])]))}
+      <div class="dois" style="gap:16px"><div><h2>Quem trabalhou</h2>${ranking(contar(lista, (o) => o.finalizacao?.tecnicoNome), "Técnico")}</div><div><h2>Peças trocadas</h2>${ranking(pecasRank(), "Peça")}</div></div>`;
+  } else if (f.tipo === "cliente") {
+    titulo = `Histórico do cliente ${lista[0].cliente}`;
+    const porEquip = [...new Map(lista.map((o) => [normalizar(o.serie), lista.filter((x) => normalizar(x.serie) === normalizar(o.serie))])).values()];
+    corpo = `<div class="rel-kpis">${kpi(lista.length, "OS no período")}${kpi(porEquip.length, "equipamentos")}${kpi(lista.filter((o) => o.status !== "Entregue").length, "em aberto")}${kpi(retornos, "retornos")}</div>
+      <h2>Equipamentos</h2>${tabela(["Equipamento", "Frota / SN", "Vezes", "Última entrada", "Quem mais arrumou"], porEquip.map((l) => [esc(l[0].aeronave), esc(l[0].serie), l.length,
+        data(l[l.length - 1].data), esc((contar(l, (o) => o.finalizacao?.tecnicoNome)[0] || ["—"])[0])]))}
+      <h2>O que mais precisou</h2>${ranking(contar(lista, (o) => o.categoria || o.tipo), "Categoria")}`;
+  } else {
+    titulo = `Resumo de ${p.texto}`;
+    corpo = `<div class="rel-kpis">${kpi(lista.length, "OS registradas")}${kpi(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamentos")}${kpi(new Set(lista.map((o) => normalizar(o.cliente))).size, "clientes")}${kpi(lista.filter((o) => o.status === "Entregue").length, "entregues")}
+        ${kpi(lista.filter((o) => o.status !== "Entregue").length, "em aberto")}${kpi(retornos, "retornos")}${kpi(horasDe(minutos) + " h", "de mão de obra")}${kpi(lista.filter((o) => o.tipo === "Preventiva").length, "preventivas")}</div>
+      <div class="dois" style="gap:16px"><div><h2>O que mais quebrou</h2>${ranking(contar(lista, (o) => o.categoria), "Categoria")}</div><div><h2>Quem arrumou</h2>${ranking(contar(lista, (o) => o.finalizacao?.tecnicoNome), "Técnico")}</div>
+        <div><h2>Equipamentos que mais vieram</h2>${ranking(contar(lista, (o) => `${o.aeronave} · ${o.serie}`), "Equipamento")}</div><div><h2>Peças mais usadas</h2>${ranking(pecasRank(), "Peça")}</div>
+        <div><h2>Clientes que mais vieram</h2>${ranking(contar(lista, (o) => o.cliente), "Cliente")}</div><div><h2>Por unidade</h2>${ranking(contar(lista, (o) => o.unidadeNome), "Unidade")}</div></div>
+      ${f.detalhes ? "" : `<h2>Ordens de serviço</h2>${tabela(["OS", "Entrada", "Cliente", "Equipamento", "Frota / SN", "Quem arrumou", "Situação"], lista.map((o) => [os4(o.numero), data(o.data), esc(o.cliente), esc(o.aeronave), esc(o.serie), quemFez(o), esc(grupoStatus(o))]))}`}`;
+  }
+  if (comValores) { const s = somaValores(); corpo += `<h2>Valores</h2><div class="rel-kpis">${kpi(reais(s.total), "cobrado")}${kpi(reais(s.pago), "recebido")}${kpi(reais(s.saldo), "a receber")}${kpi(lista.filter((o) => o.cobranca).length, "OS cobradas")}</div>`; }
+  if (f.detalhes) corpo += `<h2>Detalhe de cada OS</h2>${lista.map(detalheOs).join("")}`;
+  const div = document.createElement("div"); div.id = "impressao";
+  div.innerHTML = `<div class="rel-cab"><img src="../logo.png" alt=""><div><h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
+      <div class="dir">Gerado em ${dataHora(Date.now())}<br>por ${esc(estado.eu.nome)}</div></div>
+    <div class="rel-filtros">${esc(filtros)}</div>${corpo}
+    <div class="rel-rod">SYNCRONAG · relatório gerado pelo painel · ${pl(lista.length, "ordem de serviço", "ordens de serviço")}</div>`;
+  document.getElementById("impressao")?.remove(); document.body.append(div);
+  const tituloAntes = document.title; document.title = "Relatorio - " + titulo.replace(/[\\/:*?"<>|]/g, "-");
+  const fim = () => { div.remove(); document.title = tituloAntes; window.removeEventListener("afterprint", fim); };
+  window.addEventListener("afterprint", fim);
+  setTimeout(() => window.print(), 300); // espera a logo carregar
+}
+
+// ---------- Excel: .xlsx de verdade, montado aqui mesmo (sem biblioteca externa) ----------
+function baixarExcel(lista, p, comValores) {
+  const D = (ms) => ms ? { data: ms } : "";
+  const local = (ms) => { if (!ms) return ""; const d = new Date(ms); return { data: Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) }; };
+  const cab = ["Nº OS", "Data de entrada", "Situação", "Etapa", "Cliente", "Telefone", "Equipamento", "Frota / SN", "Unidade", "Tipo", "Categoria", "Problema", "Peças",
+    "Recebido por", "Serviço executado", "Mão de obra (h)", "Quem arrumou", "Finalizado em", "Retirado por", "Entregue em", "Retorno",
+    ...(comValores ? ["Total (R$)", "Pago (R$)", "Saldo (R$)"] : [])];
+  const linhas = lista.map((o) => { const fz = o.finalizacao, en = o.entrega, v = o.cobranca && contas(o.cobranca);
+    return [o.numero, D(o.data), grupoStatus(o), (STATUS[o.status] || [o.status])[0], o.cliente, o.telefone || "", o.aeronave, o.serie, o.unidadeNome, o.tipo || "", o.categoria || "", o.problema || "",
+      pecasDe(o).map((x) => `${x.quantidade}× ${x.nome}`).join("; "), o.tecnicoNome, fz?.servico || "", fz ? horasDe(fz.minutos) : "", fz?.tecnicoNome || "", local(fz?.assinadaEm),
+      en?.retiradoPor || "", local(en?.em), o.retorno ? "Sim" : "Não", ...(comValores ? (v ? [v.total, v.pago, v.saldo] : ["", "", ""]) : [])]; });
+  const pecas = lista.flatMap((o) => pecasDe(o).map((x) => [o.numero, D(o.data), o.cliente, o.aeronave, o.serie, x.nome, Number(x.quantidade), o.finalizacao?.tecnicoNome || o.tecnicoNome]));
+  const arq = xlsx([
+    { nome: "Ordens de serviço", cab, linhas, larguras: [8, 12, 12, 20, 24, 15, 22, 14, 14, 11, 18, 40, 36, 18, 40, 10, 18, 12, 18, 12, 8, 11, 11, 11] },
+    { nome: "Peças", cab: ["Nº OS", "Data de entrada", "Cliente", "Equipamento", "Frota / SN", "Peça", "Quantidade", "Técnico"], linhas: pecas, larguras: [8, 12, 24, 22, 14, 30, 10, 18] },
+  ]);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(arq);
+  a.download = `SYNCRONAG - OS - ${p.texto.replace(/[\\/:*?"<>|]/g, "-")}.xlsx`; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+function xlsx(abas) {
+  const x = (t) => String(t).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const col = (i) => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + ((i - 1) % 26)) + s; return s; };
+  const celula = (v, ref, estilo) => v === "" || v == null ? "" : typeof v === "number" ? `<c r="${ref}"${estilo ? ` s="${estilo}"` : ""}><v>${v}</v></c>`
+    : v.data ? `<c r="${ref}" s="2"><v>${v.data / 864e5 + 25569}</v></c>` : `<c r="${ref}" t="inlineStr"${estilo ? ` s="${estilo}"` : ""}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  const folha = (a) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+    <sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+    <cols>${a.larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>
+    <row r="1">${a.cab.map((c, i) => celula(c, col(i) + 1, 1)).join("")}</row>
+    ${a.linhas.map((l, r) => `<row r="${r + 2}">${l.map((v, i) => celula(v, col(i) + (r + 2))).join("")}</row>`).join("")}</sheetData>
+    ${a.linhas.length ? `<autoFilter ref="A1:${col(a.cab.length - 1)}${a.linhas.length + 1}"/>` : ""}</worksheet>`;
+  const arquivos = {
+    "[Content_Types].xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${abas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`,
+    "_rels/.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${abas.map((a, i) => `<sheet name="${x(a.nome)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${abas.map((a, i) => a.linhas.length ? `<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${x(a.nome)}'!$A$1:$${col(a.cab.length - 1)}$${a.linhas.length + 1}</definedName></definedNames>` : "").join("").replace(/<\/definedNames><definedNames>/g, "")}</workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${abas.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${abas.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`,
+    "xl/styles.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF1877F2"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+  };
+  abas.forEach((a, i) => { arquivos[`xl/worksheets/sheet${i + 1}.xml`] = folha(a); });
+  return new Blob([zipSemCompressao(arquivos)], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
+function zipSemCompressao(arquivos) {
+  const tab = zipSemCompressao.tab || (zipSemCompressao.tab = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; }));
+  const crc = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = tab[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const enc = new TextEncoder(), partes = [], central = []; let pos = 0;
+  const cab = (n) => { const b = new DataView(new ArrayBuffer(n)); return b; };
+  for (const [nome, texto] of Object.entries(arquivos)) {
+    const n = enc.encode(nome), d = enc.encode(texto), c = crc(d);
+    const l = cab(30); l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x0800, true); l.setUint32(14, c, true);
+    l.setUint32(18, d.length, true); l.setUint32(22, d.length, true); l.setUint16(26, n.length, true);
+    const g = cab(46); g.setUint32(0, 0x02014b50, true); g.setUint16(4, 20, true); g.setUint16(6, 20, true); g.setUint16(8, 0x0800, true); g.setUint32(16, c, true);
+    g.setUint32(20, d.length, true); g.setUint32(24, d.length, true); g.setUint16(28, n.length, true); g.setUint32(42, pos, true);
+    partes.push(l, n, d); central.push(g, n); pos += 30 + n.length + d.length;
+  }
+  const tam = central.reduce((t, b) => t + b.byteLength, 0), fim = cab(22);
+  fim.setUint32(0, 0x06054b50, true); fim.setUint16(8, Object.keys(arquivos).length, true); fim.setUint16(10, Object.keys(arquivos).length, true);
+  fim.setUint32(12, tam, true); fim.setUint32(16, pos, true);
+  return new Blob([...partes, ...central, fim]);
 }
 
 // ======================= Finalizar serviço =======================
