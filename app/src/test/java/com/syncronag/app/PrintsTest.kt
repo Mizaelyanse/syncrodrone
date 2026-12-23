@@ -234,7 +234,7 @@ class PrintsTest {
     }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
-    @Test fun v09_registros() { adm(); abrir(); clica("Registros"); print("v09_registros") }
+    @Test fun v09_registros() { adm(); abrir(); clica("Histórico"); print("v09_registros") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     @Test fun v10_config() { adm(); abrir(); clica("Mais opções"); clica("Configurações"); print("v10_configuracoes") }

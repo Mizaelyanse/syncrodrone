@@ -134,7 +134,7 @@ function menu() {
   const eu = estado.eu, h = location.hash;
   const itens = eu.papel === "SUPORTE"
     ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"]]
-    : [["#registrar", "Registrar OS"], ["#andamento", "OS em andamento"], ["#registros", "Registros"],
+    : [["#registrar", "Registrar OS"], ["#andamento", "OS em andamento"], ["#registros", "Histórico"],
        ...(eu.papel === "ADM" ? [["#avisos", "Avisos"]] : []), ...(pode("graficos") ? [["#graficos", "Gráficos"]] : []),
        ...(eu.papel === "ADM" ? [["#meusplugins", "Plugins"]] : []), ...(pode("tecnicos") ? [["#tecnicos", "Técnicos"]] : []),
        ...(pode("auditoria") ? [["#auditoria", "Auditoria"]] : []), ...(eu.papel === "ADM" ? [["#config", "Configurações"]] : [])];
@@ -150,13 +150,17 @@ async function desenhar() {
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
   if (eu.papel === "SUPORTE") contarNotificacoes();
-  if (eu.papel !== "SUPORTE") pluginsAtivos().then((a) => { if (!a.has("clientes") || document.querySelector('nav a[href="#meusclientes"]')) return;
+  // Itens de plugin: só aparecem com o plugin ligado (e a caixinha liberada, no caso de Estoque e Financeiro)
+  if (eu.papel !== "SUPORTE") pluginsAtivos().then((a) => {
+    const extras = [...(a.has("clientes") ? [["#meusclientes", "Clientes e frota"]] : []),
+      ...(a.has("estoque") && pode("estoque") ? [["#estoque", "Estoque"]] : []), ...(a.has("estoque") && pode("financeiro") ? [["#financeiro", "Financeiro"]] : [])]
+      .filter(([k]) => !document.querySelector(`nav a[href="${k}"]`));
     const reg = [...document.querySelectorAll("nav a")].find((x) => x.getAttribute("href") === "#registros");
-    reg?.insertAdjacentHTML("afterend", `<a href="#meusclientes" class="${location.hash.startsWith("#meusclientes") ? "ativo" : ""}">Clientes e frota</a>`); }).catch(() => {});
+    reg?.insertAdjacentHTML("afterend", extras.map(([k, r]) => `<a href="${k}" class="${location.hash.startsWith(k) ? "ativo" : ""}">${r}</a>`).join("")); }).catch(() => {});
   if (eu.papel === "ADM") ler("avisos", "lido=eq.false").then((l) => { const el = $("#contador"); if (el) el.textContent = l.length || ""; }).catch(() => {});
   const [rota, arg] = location.hash.slice(1).split("/");
   // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
-  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa };
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa, estoque: estoqueTela, financeiro: financeiroTela };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
 }
@@ -391,7 +395,7 @@ async function andamento() {
 
 async function registros() {
   const ordens = (await ler("ordens", "order=numero.desc")).map(osDe);
-  $("#conteudo").innerHTML = msgHtml() + `<h1>Registros</h1><p class="sub">Todas as OS. Entregues ficam só para consulta.</p>
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Histórico</h1><p class="sub">Todas as OS. Entregues ficam só para consulta.</p>
     <div class="cartao"><input id="b" placeholder="Buscar cliente, equipamento, frota/SN ou nº" style="width:100%;padding:10px 12px;border:1.5px solid #C7CCD6;border-radius:10px">
     <table style="margin-top:10px"><tr><th>Nº</th><th>Entrada</th><th>Cliente</th><th>Equipamento</th><th>Frota / SN</th><th>Unidade</th><th>Status</th></tr><tbody id="t"></tbody></table></div>`;
   const pintar = () => {
@@ -587,7 +591,7 @@ async function registrar() {
       <button class="btn" id="salvar" style="width:100%;padding:14px">Assinar e salvar</button></div>`;
 
   const pintarPecas = () => {
-    $("#pecas").innerHTML = semPecas ? "" : pecas.map((p, i) => `<div class="linha" style="gap:8px">
+    $("#pecas").innerHTML = semPecas ? "" : avisoEstoqueVazio() + pecas.map((p, i) => `<div class="linha" style="gap:8px">
       ${comEstoque ? `<select data-n="${i}" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px"><option value="">Escolha a peça…</option>${itensEstoque.map((it) => `<option ${normalizar(it.nome) === normalizar(p.nome) ? "selected" : ""}>${esc(it.nome)}</option>`).join("")}</select>`
         : `<input data-n="${i}" value="${esc(p.nome)}" placeholder="Peça ${i + 1}" list="pecasUsadas" style="flex:1;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px">`}
       <input data-q="${i}" type="number" min="1" value="${p.quantidade}" style="width:80px;padding:9px;border:1.5px solid #C7CCD6;border-radius:10px">
@@ -599,6 +603,8 @@ async function registrar() {
     $("#maisPeca").style.display = semPecas ? "none" : "";
   };
   const carregarEstoque = async () => { if (comEstoque) { itensEstoque = await estoqueDaUnidade($("#uni").value); pintarPecas(); } };
+  const avisoEstoqueVazio = () => comEstoque && !semPecas && !itensEstoque.length
+    ? `<div class="msg erro" style="margin:8px 0">Nenhuma peça cadastrada no estoque desta unidade. ${pode("estoque") ? '<a href="#estoque">Cadastrar peças no Estoque ›</a>' : "Peça ao administrador para cadastrar as peças."} Se não houve troca, marque "Nenhuma peça trocada".</div>` : "";
   $("#uni").onchange = carregarEstoque;
   $("#maisPeca").onclick = () => { pecas.push({ nome: "", quantidade: 1 }); pintarPecas(); };
   $("#semPecas").onchange = (e) => { semPecas = e.target.checked; pintarPecas(); };
@@ -709,7 +715,7 @@ async function verOs(numero) {
       <p>Justificativa: ${esc(pv.motivo)}</p>${adm ? `<button class="btn" id="autorizar">Autorizar</button><button class="btn linha2" id="recusar">Recusar</button>` : '<p class="muted">Aguardando o administrador.</p>'}</div>` : ""}
     ${aberta ? `<div class="cartao">${linhaEtapas}
       ${proximo ? `<button class="btn" id="avancar" style="width:100%;padding:16px;font-size:17px">Avançar: ${esc(proximo[0])} ›</button>`
-        : `<p style="color:var(--amarelo)">Aguardando o cliente aprovar o orçamento para começar a manutenção (pelo app).</p>`}
+        : `<p style="color:var(--amarelo)">Aguardando o cliente aprovar o orçamento para começar a manutenção${ativos.has("estoque") && pode("financeiro") ? " (veja Orçamento abaixo)" : ""}.</p>`}
       <div style="display:flex;justify-content:space-between;margin-top:10px">
         <span>${(g === 1 || o.status === "Pronto") && !pv ? `<button class="btn linha2" id="voltar">‹ ${adm ? "Voltar etapa" : "Pedir para voltar etapa"}</button>` : ""}</span>
         <span>${g === 1 ? `<button class="btn linha2" id="pausar">Pausar (aguardando)</button>` : ""}</span></div></div>` : '<p class="muted">Registro encerrado: só consulta.</p>'}
@@ -721,8 +727,10 @@ async function verOs(numero) {
       ${item("Teste de funcionamento", (f.testeVoo ? "Sim" : "Não") + (f.testeVooObs ? " — " + f.testeVooObs : ""))}${item("Peças adicionais", (f.pecasExtras || []).map((p) => `${p.quantidade}× ${p.nome}`).join("\n"))}
       ${item("Checklist", (f.checklist || []).map((c) => (c.ok ? "OK · " : "Problema · ") + c.nome).join("\n"))}${item("Observações", f.obs)}${item("Finalizada por", f.tecnicoNome + " em " + dataHora(f.assinadaEm))}</div></div>` : ""}
     ${en ? `<div class="cartao"><b>Retirada</b><div class="kv" style="margin-top:8px">${item("Retirado por", en.retiradoPor + (en.cpf ? " · CPF " + mascara(en.cpf) : ""))}${item("Em nome de", en.terceiro ? en.proprietario : "")}${item("Quando", dataHora(en.em))}</div></div>` : ""}
+    <div id="financeiroOs"></div>
     <div class="cartao"><b>Andamento</b>${(o.historico || []).slice().reverse().map((h) => `<div class="linha"><div class="cresce"><b>${esc((STATUS[h.status] || [h.status])[0])}</b> · ${dataHora(h.em)}<div class="muted">${esc(h.obs)} — por ${esc(h.por)}</div></div></div>`).join("")}</div>`;
   $("#voltarOs").onclick = (ev) => { if (history.length > 1) { ev.preventDefault(); history.back(); } };
+  if (ativos.has("estoque") && pode("financeiro")) financeiroDaOs(o).catch((e) => { $("#financeiroOs").innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; });
   // Fotos (baixadas da pasta privada só agora)
   (o.fotos || []).forEach(async (nome) => { const u = await urlDaFoto(nome); if (u) $("#fotosOs")?.insertAdjacentHTML("beforeend", `<a href="${u}" target="_blank"><img src="${u}" style="width:160px;height:120px;object-fit:cover;border-radius:10px"></a>`); });
 
@@ -774,6 +782,211 @@ async function verOs(numero) {
     atual.pedidoVolta = null; await gravarOs(atual);
     await auditarAqui(`Recusou o pedido de ${p.por} para voltar a OS para ${STATUS[p.destino][0]}`, o.numero);
   }, "Pedido recusado: a OS continua onde está.");
+}
+
+// ======================= Estoque e Financeiro (plugin) =======================
+const reais = (v) => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const num = (t) => Number(String(t ?? "").replace(/\./g, "").replace(",", ".")) || 0;
+const FORMAS = [["Pix", "Pix"], ["Dinheiro", "Dinheiro"], ["CartaoDebito", "Cartão de débito"], ["CartaoCredito", "Cartão de crédito"], ["Boleto", "Boleto"], ["Transferencia", "Transferência"]];
+const formaRot = (f) => (FORMAS.find(([k]) => k === f) || [f, f])[1];
+function contas(c) {
+  const pecas = (c.itens || []).reduce((t, i) => t + i.preco * i.qtd, 0), mao = (c.hora || 0) * (c.min || 0) / 60;
+  const total = Math.max(0, pecas + mao - (c.desconto || 0)), pago = (c.pagamentos || []).reduce((t, p) => t + p.valor, 0);
+  return { pecas, mao, total, pago, saldo: Math.max(0, total - pago) };
+}
+async function valoresHora() { const [l] = await ler("config", "chave=eq.valor_hora"); return { existe: !!l, valor: l?.valor || {} }; }
+const precificar = (itens, pecas) => Object.entries(totalPorPeca(pecas)).map(([k, n]) => {
+  const it = itens.find((i) => normalizar(i.nome) === k);
+  return { nome: it?.nome || pecas.find((p) => normalizar(p.nome) === k).nome, qtd: n, preco: it?.preco || 0, custo: it?.custo || 0 };
+});
+const horasTxt = (min) => `${Math.floor(min / 60)} h${min % 60 ? " " + (min % 60) + " min" : ""}`;
+async function movimento(it, tipo, qtd, saldo, obs, os = 0) {
+  await criar("movimentos", { id: crypto.randomUUID(), empresa: estado.eu.empresa, item: it.id, nome: it.nome, unidade: it.unidade, tipo, qtd, saldo, obs, por: estado.eu.nome, em: Date.now(), os });
+}
+
+async function estoqueTela() {
+  if (!pode("estoque") || !(await pluginsAtivos()).has("estoque")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
+  const [unidades, itens, movs] = await Promise.all([ler("unidades", "order=nome"), ler("estoque", "order=nome"), ler("movimentos", "order=em.desc&limit=40")]);
+  if (!unidades.length) throw new Error("Crie uma unidade em Configurações antes de cadastrar peças.");
+  estado.uniEstoque = unidades.some((u) => u.id === estado.uniEstoque) ? estado.uniEstoque : unidades[0].id;
+  const uni = estado.uniEstoque, daqui = itens.filter((i) => i.unidade === uni), uniNome = (id) => unidades.find((u) => u.id === id)?.nome || "";
+  const baixo = daqui.filter((i) => i.quantidade <= i.minimo).length;
+  const campo = (id, rot, tipo = "text", extra = "") => `<label class="campo">${rot}<input id="${id}" type="${tipo}" ${extra}></label>`;
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Estoque</h1><p class="sub">Peças por unidade. A OS só usa peças cadastradas aqui, e a baixa é automática.</p>
+    <div class="cartao"><label class="campo" style="max-width:320px">Unidade<select id="uniEst">${unidades.map((u) => `<option value="${esc(u.id)}" ${u.id === uni ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}</select></label>
+      <p class="muted">${pl(daqui.length, "peça cadastrada", "peças cadastradas")}${baixo ? ` · <b style="color:var(--erro)">${pl(baixo, "abaixo do mínimo", "abaixo do mínimo")}</b>` : ""}</p>
+      ${daqui.length ? `<table><tr><th>Peça</th><th>Saldo</th><th>Mínimo</th><th>Custo</th><th>Venda</th><th></th></tr>
+      ${daqui.map((i) => `<tr><td><b>${esc(i.nome)}</b></td><td style="${i.quantidade <= i.minimo ? "color:var(--erro);font-weight:700" : ""}">${Number(i.quantidade)}</td><td>${Number(i.minimo)}</td>
+        <td>${reais(i.custo)}</td><td>${reais(i.preco)}</td><td style="white-space:nowrap"><button class="btn" data-ent="${esc(i.id)}">Entrada</button><button class="btn linha2" data-aj="${esc(i.id)}">Ajustar</button><button class="btn linha2" data-pr="${esc(i.id)}">Preços</button></td></tr>`).join("")}</table>`
+        : '<p class="muted">Nenhuma peça nesta unidade ainda. Cadastre a primeira abaixo.</p>'}</div>
+    <div class="cartao"><b>Cadastrar peça em ${esc(uniNome(uni))}</b><div class="dois" style="margin-top:10px">
+      ${campo("pNome", "Nome da peça *")}${campo("pQtd", "Quantidade que está entrando *", "number", 'min="1"')}
+      ${campo("pCusto", "Custo (R$) *", "text", 'inputmode="decimal" placeholder="0,00"')}${campo("pPreco", "Preço de venda (R$) *", "text", 'inputmode="decimal" placeholder="0,00"')}
+      ${campo("pMin", "Estoque mínimo (avisa quando chegar nele)", "number", 'min="0" value="0"')}</div>
+      <button class="btn" id="cadPeca">Cadastrar peça</button></div>
+    <div class="cartao"><b>Últimas movimentações</b>${movs.length ? `<table><tr><th>Quando</th><th>Peça</th><th>Unidade</th><th>Tipo</th><th>Qtd</th><th>Saldo</th><th>Obs.</th><th>Por</th></tr>
+      ${movs.map((m) => `<tr><td>${dataHora(m.em)}</td><td>${esc(m.nome)}</td><td>${esc(uniNome(m.unidade))}</td><td>${esc(m.tipo)}</td><td>${Number(m.qtd) > 0 ? "+" : ""}${Number(m.qtd)}</td><td>${Number(m.saldo)}</td><td>${esc(m.obs)}</td><td>${esc(m.por)}</td></tr>`).join("")}</table>` : '<p class="muted">Nenhuma movimentação.</p>'}</div>`;
+  $("#uniEst").onchange = () => { estado.uniEstoque = $("#uniEst").value; estoqueTela(); };
+  $("#cadPeca").onclick = () => { const n = $("#pNome").value.trim();
+    acao(async () => {
+      const qtd = parseInt($("#pQtd").value) || 0, custo = num($("#pCusto").value), preco = num($("#pPreco").value), min = parseInt($("#pMin").value) || 0;
+      if (n.length < 2) throw new Error("Digite o nome da peça.");
+      if (qtd <= 0) throw new Error("Informe a quantidade que está entrando.");
+      if (custo < 0 || preco <= 0) throw new Error("Informe o custo e o preço de venda da peça.");
+      if (min < 0) throw new Error("Estoque mínimo inválido.");
+      if (daqui.some((i) => normalizar(i.nome) === normalizar(n))) throw new Error('Essa peça já existe no estoque da unidade. Use "Entrada" nela.');
+      const it = { id: crypto.randomUUID(), empresa: estado.eu.empresa, unidade: uni, nome: n, quantidade: qtd, minimo: min, custo, preco };
+      await criar("estoque", it); await movimento(it, "Entrada", qtd, qtd, "Cadastro da peça");
+      await auditarAqui(`Cadastrou a peça ${n} no estoque (${qtd} un., ${uniNome(uni)}) pelo painel web`);
+    }, `${n} cadastrada.`); };
+  const peca = (id) => daqui.find((i) => i.id === id);
+  document.querySelectorAll("[data-ent]").forEach((b) => b.onclick = () => { const it = peca(b.dataset.ent);
+    const m = abrirModal(`<h2>Entrada: ${esc(it.nome)}</h2><p class="muted">Saldo atual: ${Number(it.quantidade)}</p>${campo("q", "Quantidade que está entrando *", "number", 'min="1"')}${campo("o", "Origem (nota, fornecedor…) *")}
+      <button class="btn" id="ok">Dar entrada</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const qtd = parseInt(m.querySelector("#q").value) || 0, o = m.querySelector("#o").value.trim(); m.remove();
+      acao(async () => {
+        if (qtd <= 0) throw new Error("Informe a quantidade que está entrando.");
+        if (!o) throw new Error("Informe a origem (nota, fornecedor...).");
+        const [atual] = await ler("estoque", "id=eq." + q(it.id)); const saldo = atual.quantidade + qtd;
+        await mudar("estoque", "id=eq." + q(it.id), { quantidade: saldo }); await movimento(it, "Entrada", qtd, saldo, o);
+        await auditarAqui(`Deu entrada de ${qtd} un. de ${it.nome}: ${o}`);
+      }, `Entrada de ${qtd} ${it.nome} registrada.`); }; });
+  document.querySelectorAll("[data-aj]").forEach((b) => b.onclick = () => { const it = peca(b.dataset.aj);
+    const m = abrirModal(`<h2>Ajustar saldo: ${esc(it.nome)}</h2><p class="muted">Use depois de uma contagem física. Saldo no sistema: ${Number(it.quantidade)}</p>
+      ${campo("q", "Saldo correto *", "number", `min="0" value="${Number(it.quantidade)}"`)}${campo("o", "Motivo do ajuste *")}${campo("mi", "Estoque mínimo", "number", `min="0" value="${Number(it.minimo)}"`)}
+      <button class="btn" id="ok">Salvar</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const novo = parseInt(m.querySelector("#q").value), o = m.querySelector("#o").value.trim(), mi = parseInt(m.querySelector("#mi").value); m.remove();
+      acao(async () => {
+        if (!(novo >= 0)) throw new Error("Saldo inválido."); if (!(mi >= 0)) throw new Error("Estoque mínimo inválido.");
+        const [atual] = await ler("estoque", "id=eq." + q(it.id));
+        if (novo !== atual.quantidade) {
+          if (!o) throw new Error("Informe o motivo do ajuste.");
+          await mudar("estoque", "id=eq." + q(it.id), { quantidade: novo }); await movimento(it, "Ajuste", novo - atual.quantidade, novo, o);
+          await auditarAqui(`Ajustou o saldo de ${it.nome} de ${atual.quantidade} para ${novo}: ${o}`);
+        }
+        if (mi !== atual.minimo) { await mudar("estoque", "id=eq." + q(it.id), { minimo: mi }); await auditarAqui(`Alterou o estoque mínimo de ${it.nome} para ${mi}`); }
+      }, `${it.nome} atualizada.`); }; });
+  document.querySelectorAll("[data-pr]").forEach((b) => b.onclick = () => { const it = peca(b.dataset.pr), br = (v) => Number(v).toFixed(2).replace(".", ",");
+    const m = abrirModal(`<h2>Preços: ${esc(it.nome)}</h2>${campo("c", "Custo (R$) *", "text", `inputmode="decimal" value="${br(it.custo)}"`)}${campo("p", "Preço de venda (R$) *", "text", `inputmode="decimal" value="${br(it.preco)}"`)}
+      <p class="muted">OS com orçamento já aprovado mantêm o preço aprovado.</p><button class="btn" id="ok">Salvar</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const c = num(m.querySelector("#c").value), p = num(m.querySelector("#p").value); m.remove();
+      acao(async () => {
+        if (c < 0 || p <= 0) throw new Error("Informe o custo e o preço de venda.");
+        await mudar("estoque", "id=eq." + q(it.id), { custo: c, preco: p });
+        await auditarAqui(`Alterou os preços de ${it.nome} (custo ${reais(c)}, venda ${reais(p)})`);
+      }, "Preços salvos."); }; });
+}
+
+async function financeiroTela() {
+  if (!pode("financeiro") || !(await pluginsAtivos()).has("estoque")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
+  const [unidades, linhas, vh] = await Promise.all([ler("unidades", "order=nome"), ler("ordens", "order=numero.desc"), valoresHora()]);
+  const ordens = linhas.map(osDe), d = new Date(), iniMes = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const aguardando = ordens.filter((o) => o.status === "AguardandoAutorizacao");
+  const cobradas = ordens.filter((o) => o.cobranca).map((o) => ({ o, c: contas(o.cobranca) }));
+  const aReceber = cobradas.filter((x) => x.c.saldo > 0.005);
+  const recebidoMes = cobradas.flatMap((x) => x.o.cobranca.pagamentos || []).filter((p) => p.em >= iniMes).reduce((t, p) => t + p.valor, 0);
+  const faturadoMes = cobradas.filter((x) => (x.o.finalizacao?.assinadaEm || 0) >= iniMes);
+  const lucroMes = faturadoMes.reduce((t, x) => t + x.c.total - x.o.cobranca.itens.reduce((s, i) => s + i.custo * i.qtd, 0), 0);
+  const br = (v) => Number(v || 0).toFixed(2).replace(".", ",");
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Financeiro</h1><p class="sub">Orçamentos, cobranças e valor da hora de mão de obra.</p>
+    <div class="grade" style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+      ${[["A receber", reais(aReceber.reduce((t, x) => t + x.c.saldo, 0)), pl(aReceber.length, "OS", "OS")], ["Recebido no mês", reais(recebidoMes), ""],
+        ["Faturado no mês", reais(faturadoMes.reduce((t, x) => t + x.c.total, 0)), "lucro bruto " + reais(lucroMes)], ["Aguardando aprovação", aguardando.length, "orçamentos"]]
+        .map(([r, v, s]) => `<div class="cartao" style="margin:0"><div class="muted">${r}</div><div style="font-size:24px;font-weight:800">${v}</div><div class="muted">${s}</div></div>`).join("")}</div>
+    <div class="cartao"><b>Valor da hora de mão de obra</b><p class="muted">Usado no orçamento e na cobrança. Orçamentos aprovados mantêm o valor da época.</p>
+      <table><tr><th>Unidade</th><th>Valor da hora (R$)</th></tr>${unidades.map((u) => `<tr><td>${esc(u.nome)}</td><td><input data-vh="${esc(u.id)}" inputmode="decimal" value="${vh.valor[u.id] ? br(vh.valor[u.id]) : ""}" placeholder="0,00" style="width:140px;padding:8px;border:1.5px solid #C7CCD6;border-radius:10px"></td></tr>`).join("")}</table>
+      <button class="btn" id="salvarVh">Salvar valores</button></div>
+    <div class="cartao"><b>Aguardando aprovação do cliente</b>${aguardando.length ? aguardando.map((o) => `<a class="linha" href="#os/${Number(o.numero)}" style="text-decoration:none;color:inherit"><div class="cresce"><b>OS nº ${os4(o.numero)}</b> · ${esc(o.cliente)} — ${esc(o.aeronave)}<div class="muted">${o.orcamento?.enviadoEm ? "Orçamento enviado em " + dataHora(o.orcamento.enviadoEm) : o.orcamento?.min ? "Orçamento montado, falta enviar" : "Falta montar o orçamento"}</div></div><span>›</span></a>`).join("") : '<p class="muted">Nenhum.</p>'}</div>
+    <div class="cartao"><b>A receber</b>${aReceber.length ? `<table><tr><th>OS</th><th>Cliente</th><th>Total</th><th>Pago</th><th>Saldo</th><th></th></tr>${aReceber.map(({ o, c }) => `<tr><td>${os4(o.numero)}</td><td>${esc(o.cliente)}</td><td>${reais(c.total)}</td><td>${reais(c.pago)}</td><td><b>${reais(c.saldo)}</b></td><td><a href="#os/${Number(o.numero)}">Abrir ›</a></td></tr>`).join("")}</table>` : '<p class="muted">Nada a receber.</p>'}</div>`;
+  $("#salvarVh").onclick = () => acao(async () => {
+    const valor = { ...vh.valor }, mudou = [];
+    document.querySelectorAll("[data-vh]").forEach((e) => { const v = num(e.value); if (e.value.trim() && v <= 0) throw new Error("Valor da hora inválido.");
+      if (v > 0 && v !== valor[e.dataset.vh]) { valor[e.dataset.vh] = v; mudou.push(`${unidades.find((u) => u.id === e.dataset.vh)?.nome} ${reais(v)}`); } });
+    if (!mudou.length) return;
+    if (vh.existe) await mudar("config", `empresa=eq.${q(estado.eu.empresa)}&chave=eq.valor_hora`, { valor });
+    else await criar("config", { empresa: estado.eu.empresa, chave: "valor_hora", valor });
+    await auditarAqui("Alterou o valor da hora: " + mudou.join(", "));
+  }, "Valores da hora salvos.");
+}
+
+/** Orçamento e cobrança dentro da OS (ADM com a caixinha Financeiro). */
+async function financeiroDaOs(o) {
+  const [itens, vh] = await Promise.all([estoqueDaUnidade(o.unidadeId), valoresHora()]);
+  const hora = Number(vh.valor[o.unidadeId] || 0), orc = o.orcamento, c = o.cobranca;
+  const linhasItens = (l) => l.map((i) => `<tr><td>${Number(i.qtd)}× ${esc(i.nome)}</td><td style="text-align:right">${reais(i.preco)}</td><td style="text-align:right">${reais(i.preco * i.qtd)}</td></tr>`).join("");
+  let html = "";
+  if (orc && !orc.aprovadoEm && o.status !== "Entregue") {
+    const its = precificar(itens, o.pecas || []), conta = contas({ itens: its, hora, min: orc.min, desconto: orc.desconto });
+    html += `<div class="cartao"><b>Orçamento</b>${orc.recusadoEm ? `<div class="msg erro">Recusado em ${dataHora(orc.recusadoEm)}: ${esc(orc.recusadoMotivo)}</div>` : ""}
+      <table style="margin-top:8px"><tr><th>Peça</th><th style="text-align:right">Unitário</th><th style="text-align:right">Total</th></tr>${linhasItens(its) || '<tr><td colspan="3" class="muted">Sem peças</td></tr>'}
+        <tr><td>Mão de obra (${horasTxt(orc.min || 0)} × ${reais(hora)}/h)</td><td></td><td style="text-align:right">${reais(conta.mao)}</td></tr>
+        ${orc.desconto ? `<tr><td>Desconto</td><td></td><td style="text-align:right">− ${reais(orc.desconto)}</td></tr>` : ""}<tr><td><b>Total</b></td><td></td><td style="text-align:right"><b>${reais(conta.total)}</b></td></tr></table>
+      ${hora ? "" : '<p class="msg erro">Defina o valor da hora desta unidade em <a href="#financeiro">Financeiro</a>.</p>'}
+      <div class="dois"><label class="campo">Horas estimadas *<input id="oH" type="number" min="0" value="${Math.floor((orc.min || 0) / 60)}"></label><label class="campo">Minutos<input id="oM" type="number" min="0" max="59" value="${(orc.min || 0) % 60}"></label>
+        <label class="campo">Desconto (R$)<input id="oD" inputmode="decimal" value="${orc.desconto ? Number(orc.desconto).toFixed(2).replace(".", ",") : ""}" placeholder="0,00"></label></div>
+      <button class="btn linha2" id="oSalvar">Salvar orçamento</button><button class="btn linha2" id="oEnviado">${orc.enviadoEm ? "Enviado em " + dataHora(orc.enviadoEm) : "Marcar como enviado ao cliente"}</button>
+      <button class="btn" id="oAprovar">Cliente aprovou</button><button class="btn perigo" id="oRecusar">Cliente recusou</button></div>`;
+  } else if (orc?.aprovadoEm && !c) {
+    html += `<div class="cartao"><b>Orçamento aprovado</b><p class="muted">Por ${esc(orc.aprovadoPor)} (${esc(orc.aprovadoVia)}) em ${dataHora(orc.aprovadoEm)} · registrado por ${esc(orc.registradoPor)}</p>
+      <table><tr><th>Peça</th><th style="text-align:right">Unitário</th><th style="text-align:right">Total</th></tr>${linhasItens(orc.itens || [])}
+      <tr><td>Mão de obra (${horasTxt(orc.min)} × ${reais(orc.hora)}/h)</td><td></td><td style="text-align:right">${reais(orc.hora * orc.min / 60)}</td></tr>
+      <tr><td><b>Total</b></td><td></td><td style="text-align:right"><b>${reais(contas({ itens: orc.itens, hora: orc.hora, min: orc.min, desconto: orc.desconto }).total)}</b></td></tr></table></div>`;
+  }
+  if (c) {
+    const k = contas(c), sit = k.total <= 0 || k.saldo <= 0.005 ? "Pago" : k.pago > 0 ? "Parcial" : "Pendente";
+    html += `<div class="cartao"><b>Cobrança</b> <span class="selo s-${sit === "Pago" ? "trabalho" : "aguardando"}">${sit}</span>
+      <table style="margin-top:8px"><tr><th>Item</th><th style="text-align:right">Unitário</th><th style="text-align:right">Total</th></tr>${linhasItens(c.itens || [])}
+        <tr><td>Mão de obra (${horasTxt(c.min || 0)} × ${reais(c.hora)}/h)</td><td></td><td style="text-align:right">${reais(k.mao)}</td></tr>
+        ${c.desconto ? `<tr><td>Desconto</td><td></td><td style="text-align:right">− ${reais(c.desconto)}</td></tr>` : ""}
+        <tr><td><b>Total</b></td><td></td><td style="text-align:right"><b>${reais(k.total)}</b></td></tr><tr><td>Pago</td><td></td><td style="text-align:right">${reais(k.pago)}</td></tr>
+        <tr><td><b>Saldo</b></td><td></td><td style="text-align:right"><b>${reais(k.saldo)}</b></td></tr></table>
+      ${(c.pagamentos || []).map((p) => `<div class="linha"><div class="cresce">${reais(p.valor)} · ${esc(formaRot(p.forma))}<div class="muted">${dataHora(p.em)} · ${esc(p.por)}${p.obs ? " · " + esc(p.obs) : ""}</div></div></div>`).join("")}
+      ${k.saldo > 0.005 ? '<button class="btn" id="pagar">Registrar pagamento</button>' : ""}</div>`;
+  }
+  $("#financeiroOs").innerHTML = html;
+  const lerMin = () => (parseInt($("#oH").value) || 0) * 60 + (parseInt($("#oM").value) || 0);
+  const salvar = (texto, ok, muda) => acao(async () => { const atual = await lerOs(o.numero); await muda(atual); await gravarOs(atual); await auditarAqui(texto(atual), o.numero); }, ok);
+  if ($("#oSalvar")) $("#oSalvar").onclick = () => { const min = lerMin(), desc = num($("#oD").value);
+    salvar(() => `Montou o orçamento (${horasTxt(min)} de mão de obra) pelo painel web`, "Orçamento salvo.", (a) => {
+      if (min <= 0) throw new Error("Informe as horas estimadas de mão de obra."); if (desc < 0) throw new Error("Desconto inválido.");
+      if (a.orcamento?.aprovadoEm) throw new Error("O orçamento já foi aprovado.");
+      a.orcamento = { ...a.orcamento, min, desconto: desc, recusadoEm: 0, recusadoMotivo: "" }; }); };
+  if ($("#oEnviado")) $("#oEnviado").onclick = () => salvar(() => "Marcou o orçamento como enviado ao cliente", "Orçamento marcado como enviado.", (a) => {
+    if (!a.orcamento?.min) throw new Error("Salve o orçamento com as horas estimadas antes.");
+    a.orcamento = { ...a.orcamento, enviadoEm: Date.now() }; a.historico = [...(a.historico || []), evento(a.status, "Orçamento enviado ao cliente")]; });
+  if ($("#oAprovar")) $("#oAprovar").onclick = () => {
+    const m = abrirModal(`<h2>Cliente aprovou o orçamento</h2><p class="muted">Os valores ficam congelados e a OS vai para "Em trabalho".</p>
+      <label class="campo">Quem aprovou *<input id="n" value="${esc(o.cliente)}"></label><label class="campo">Por onde *<select id="v"><option>WhatsApp</option><option>Telefone</option><option>Pessoalmente</option><option>E-mail</option></select></label>
+      <button class="btn" id="ok">Registrar aprovação</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const nome = m.querySelector("#n").value.trim(), via = m.querySelector("#v").value; m.remove();
+      salvar(() => `Registrou a aprovação do orçamento por ${nome} (${via})`, "Orçamento aprovado: manutenção autorizada.", async (a) => {
+        if (!nome) throw new Error("Informe quem aprovou.");
+        if (!a.orcamento?.min) throw new Error("Informe as horas estimadas e salve o orçamento antes de aprovar.");
+        if (!hora) throw new Error("Defina o valor da hora desta unidade em Financeiro.");
+        const agora = Date.now(), its = precificar(await estoqueDaUnidade(a.unidadeId), a.pecas || []);
+        a.autorizada = true; a.status = "EmManutencao";
+        a.orcamento = { ...a.orcamento, aprovadoPor: nome, aprovadoVia: via, aprovadoEm: agora, registradoPor: estado.eu.nome, itens: its, hora, recusadoEm: 0, recusadoMotivo: "" };
+        a.historico = [...(a.historico || []), { status: "EmManutencao", obs: `Orçamento aprovado por ${nome} (${via}). Manutenção autorizada.`, por: estado.eu.nome, em: agora }];
+      }); }; };
+  if ($("#oRecusar")) $("#oRecusar").onclick = () => pedirTexto("Cliente recusou", "", "Motivo da recusa *", "Registrar recusa", true, (motivo) =>
+    salvar(() => `Registrou a recusa do orçamento: ${motivo}`, "Recusa registrada.", (a) => {
+      a.orcamento = { ...a.orcamento, recusadoMotivo: motivo, recusadoEm: Date.now() };
+      a.historico = [...(a.historico || []), evento(a.status, "Orçamento recusado: " + motivo)]; }));
+  if ($("#pagar")) $("#pagar").onclick = () => {
+    const k = contas(c), m = abrirModal(`<h2>Registrar pagamento</h2><p class="muted">Saldo: ${reais(k.saldo)}</p>
+      <label class="campo">Valor recebido (R$) *<input id="v" inputmode="decimal" value="${k.saldo.toFixed(2).replace(".", ",")}"></label>
+      <label class="campo">Forma *<select id="f">${FORMAS.map(([v, r]) => `<option value="${v}">${r}</option>`).join("")}</select></label><label class="campo">Observação<input id="ob"></label>
+      <button class="btn" id="ok">Registrar</button><button class="btn linha2" id="no">Cancelar</button>`);
+    m.querySelector("#no").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { const v = num(m.querySelector("#v").value), f = m.querySelector("#f").value, ob = m.querySelector("#ob").value.trim(); m.remove();
+      salvar(() => `Registrou pagamento de ${reais(v)} (${formaRot(f)})`, "Pagamento registrado.", (a) => {
+        if (v <= 0) throw new Error("Informe o valor recebido.");
+        const saldo = contas(a.cobranca).saldo; if (v > saldo + 0.005) throw new Error(`Valor maior que o saldo (${reais(saldo)}).`);
+        a.cobranca = { ...a.cobranca, pagamentos: [...(a.cobranca.pagamentos || []), { valor: v, forma: f, em: Date.now(), por: estado.eu.nome, obs: ob }] }; }); }; };
 }
 
 // ======================= Finalizar serviço =======================

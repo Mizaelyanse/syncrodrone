@@ -1,6 +1,6 @@
 # Política de Privacidade — SYNCRONAG
 
-Última atualização: 19/12/2026
+Última atualização: 23/12/2026
 
 ## 1. Quem somos
 O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvolvido e mantido pela **BLVCK BLOC**.
@@ -49,8 +49,8 @@ Somente para o funcionamento do serviço: registrar e acompanhar manutenções, 
 - Não compartilhamos dados com terceiros, exceto os provedores necessários para o serviço funcionar (Supabase, GitHub Pages para as páginas públicas e Google Play) ou por ordem legal.
 
 ## 6. Por quanto tempo guardamos
-- **Contas de acesso:** enquanto a conta existir. Após a exclusão, login, senha e contato são apagados.
-- **Ordens de serviço:** enquanto o contrato da oficina estiver ativo e, depois, pelo prazo necessário para cumprir obrigações legais e para defesa em eventuais processos. Por segurança e auditoria, **ordens de serviço assinadas não são apagadas pelo app**; o nome de quem assinou permanece no registro do serviço prestado.
+- **Contas de acesso:** enquanto a conta existir. 30 dias após o pedido de exclusão, tudo é apagado de vez (veja o item 8).
+- **Ordens de serviço:** enquanto o contrato da oficina estiver ativo e, depois, pelo prazo necessário para cumprir obrigações legais e para defesa em eventuais processos. Por segurança e auditoria, **ordens de serviço assinadas não são apagadas pelo app**; o nome de quem assinou permanece no registro do serviço prestado. Exceção: quando o administrador pede a exclusão da empresa (item 8).
 
 ## 7. Seus direitos (LGPD)
 Você pode pedir confirmação, acesso, correção, anonimização, portabilidade ou exclusão dos seus dados, e informações sobre compartilhamento, pelo contato acima.
@@ -61,7 +61,11 @@ Qualquer pessoa com conta no app pode pedir a exclusão:
 1. **No app:** Configurações → **Solicitar exclusão da minha conta**, informando um e-mail ou telefone para retorno; ou
 2. **Fora do app:** pelo e-mail blvckbloc@outlook.com ou pelo WhatsApp (19) 99517-1628, com o nome da empresa, seu nome e o usuário de login.
 
-A SYNCRONAG confirma o pedido e conclui a exclusão em até **15 dias**. São apagados: usuário de login, senha e dados de contato do pedido. Permanecem apenas os registros das ordens de serviço já assinadas, conforme o item 6.
+**30 dias** depois do pedido, os dados são apagados de vez, sem cópia:
+- **Pedido do administrador:** a empresa inteira (ordens de serviço, fotos, clientes e frota, estoque, financeiro, avisos, auditoria, técnicos e logins).
+- **Pedido de outra pessoa:** login, senha e dados de contato. As ordens de serviço continuam com a oficina, que é a dona desses registros.
+
+Até o prazo, o pedido pode ser cancelado pelo mesmo contato.
 
 ## 9. Segurança
 Senhas embaralhadas (hash com sal), limite de tentativas de senha com bloqueio, permissões por perfil, empresas separadas, histórico de edições sem exclusão e comunicação criptografada com os servidores.

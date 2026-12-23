@@ -248,7 +248,7 @@ fun TelaConfiguracoes(
     }
     if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
     if (excluindo) {
-        DialogoExclusaoConta(pedirExclusao) { enviado ->
+        DialogoExclusaoConta(sessao.adm, pedirExclusao) { enviado ->
             excluindo = false
             if (enviado) avisoSenha = "Pedido de exclusão enviado à SYNCRONAG."
         }

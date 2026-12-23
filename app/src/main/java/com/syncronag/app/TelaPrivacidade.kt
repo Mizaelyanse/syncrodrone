@@ -53,9 +53,9 @@ fun TelaPrivacidade(fechar: () -> Unit) {
     }
 }
 
-/** Formulário de pedido de exclusão da própria conta (a SYNCRONAG conclui em até 15 dias). */
+/** Pedido de exclusão: 30 dias depois tudo é apagado de vez (do ADM: a empresa inteira). */
 @Composable
-fun DialogoExclusaoConta(enviar: (contato: String, motivo: String) -> String?, fechar: (enviado: Boolean) -> Unit) {
+fun DialogoExclusaoConta(adm: Boolean, enviar: (contato: String, motivo: String) -> String?, fechar: (enviado: Boolean) -> Unit) {
     var contato by remember { mutableStateOf("") }
     var motivo by remember { mutableStateOf("") }
     var erro by remember { mutableStateOf<String?>(null) }
@@ -65,9 +65,10 @@ fun DialogoExclusaoConta(enviar: (contato: String, motivo: String) -> String?, f
         text = {
             Column {
                 Text(
-                    "O pedido vai para a SYNCRONAG, que confirma com você e conclui em até 15 dias. " +
-                        "São apagados seu login, senha e contato. As ordens de serviço que você já assinou " +
-                        "continuam guardadas, por auditoria (veja a política de privacidade).",
+                    if (adm) "Em 30 dias, a empresa inteira é apagada de vez: ordens de serviço, fotos, clientes, " +
+                        "estoque, financeiro, técnicos e logins. Não dá para recuperar. Até lá, a SYNCRONAG pode cancelar o pedido."
+                    else "Em 30 dias, seu login, senha e dados de contato são apagados de vez. " +
+                        "As ordens de serviço da empresa continuam com a oficina.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedTextField(

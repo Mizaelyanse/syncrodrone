@@ -198,7 +198,7 @@ fun TelaRegistros(
         aba != "registros" -> "Ordens de serviço"
         pastaMes != null -> nomeMes(ordens.firstOrNull { chaveMes(it.data) == pastaMes }?.data ?: 0)
         pastaAno != null -> "Registros $pastaAno"
-        else -> "Registros"
+        else -> "Histórico"
     }
     TelaComVoltar(
         titulo,
