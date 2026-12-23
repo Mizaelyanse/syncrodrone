@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /** Ao abrir o app: se houver versão nova, pop-up "Atualizar agora / Depois". Só no APK de teste. */
 @Composable
-fun VerificarAtualizacao() {
+fun VerificarAtualizacao(retomadas: Int = 0) {
     if (!BuildConfig.DEBUG) return // na Play Store, quem atualiza é a loja
     val ctx = LocalContext.current
     var nova by remember { mutableStateOf<Atualizacao.Nova?>(null) }
@@ -35,8 +35,10 @@ fun VerificarAtualizacao() {
     var erro by remember { mutableStateOf<String?>(null) }
     var dispensada by remember { mutableStateOf(false) }
     val escopo = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        nova = withContext(Dispatchers.IO) { Atualizacao.verificar(BuildConfig.VERSION_CODE) }
+    LaunchedEffect(retomadas) {
+        if (baixando) return@LaunchedEffect
+        val achada = withContext(Dispatchers.IO) { Atualizacao.verificar(BuildConfig.VERSION_CODE) }
+        if (achada != null && achada.codigo != nova?.codigo) { nova = achada; dispensada = false }
     }
     val n = nova ?: return
     if (dispensada) return

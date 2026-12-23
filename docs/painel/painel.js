@@ -1003,103 +1003,77 @@ const grupoStatus = (o) => o.status === "Entregue" ? "Entregue" : o.status === "
 const contar = (lista, chave) => { const m = new Map(); lista.forEach((x) => { const k = chave(x); if (k) m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
 const pecasDe = (o) => [...(o.pecas || []), ...(o.finalizacao?.pecasExtras || [])];
 
-/** Período escolhido -> [início, fim] (ms UTC, fim exclusivo) e o texto que vai no relatório. */
-function periodo(f) {
-  const hoje = new Date(), a = hoje.getFullYear(), m = hoje.getMonth();
-  if (f.per === "mes" || f.per === "anterior" || f.per === "escolher") {
-    let [ano, mes] = f.per === "mes" ? [a, m] : f.per === "anterior" ? (m ? [a, m - 1] : [a - 1, 11]) : (f.mes || `${a}-${m + 1}`).split("-").map((x, i) => Number(x) - i);
-    return { ini: Date.UTC(ano, mes, 1), fim: Date.UTC(ano, mes + 1, 1), texto: `${MESES[mes]} de ${ano}` };
-  }
-  if (f.per === "datas") {
-    if (!f.de || !f.ate) throw new Error("Escolha a data inicial e a final.");
-    if (f.de > f.ate) throw new Error("A data inicial é depois da final.");
-    return { ini: diaUtc(f.de), fim: diaUtc(f.ate) + 864e5, texto: `${data(diaUtc(f.de))} a ${data(diaUtc(f.ate))}` };
-  }
-  if (f.per === "ano") return { ini: Date.UTC(a, 0, 1), fim: Date.UTC(a + 1, 0, 1), texto: `ano de ${a}` };
-  return { ini: 0, fim: 9e15, texto: "todo o período" };
-}
-
-function filtrarOs(ordens, f) {
-  const p = periodo(f), cli = normalizar(f.cliente), sn = normalizar(f.serie);
-  const l = ordens.filter((o) => o.data >= p.ini && o.data < p.fim
-    && (!cli || normalizar(o.cliente) === cli) && (!sn || normalizar(o.serie) === sn)
-    && (!f.unidade || o.unidadeId === f.unidade)
-    && (!f.tecnico || o.tecnicoId === f.tecnico || o.finalizacao?.tecnicoId === f.tecnico)
-    && (!f.status || (f.status === "abertas" ? o.status !== "Entregue" : o.status === "Entregue")));
-  return { lista: l.sort((a, b) => a.data - b.data || a.numero - b.numero), p };
-}
-
-function textoFiltros(f, p, unidades, pessoas) {
-  return [`Período: ${p.texto}`, f.cliente && `Cliente: ${f.cliente}`, f.serie && `Frota/SN: ${f.serie}`,
-    f.unidade && `Unidade: ${unidades.find((u) => u.id === f.unidade)?.nome}`, f.tecnico && `Técnico: ${pessoas.find((x) => x.id === f.tecnico)?.nome}`,
-    f.status && (f.status === "abertas" ? "Só em aberto" : "Só entregues")].filter(Boolean).join(" · ");
-}
+const mesesComOs = (ordens) => { const m = new Map(); ordens.forEach((o) => { const d = new Date(o.data), k = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; m.set(k, (m.get(k) || 0) + 1); });
+  const h = new Date(), atual = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}`; if (!m.has(atual)) m.set(atual, 0);
+  return [...m].sort((a, b) => b[0].localeCompare(a[0])); };
+const nomeMesChave = (k) => { const [a, m] = k.split("-").map(Number); return `${MESES[m - 1]} de ${a}`; };
 
 async function relatorios() {
   if (!pode("planilhas")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
-  const [linhas, unidades, pessoas, ativos] = await Promise.all([ler("ordens", "order=numero.desc"), ler("unidades", "order=nome"),
-    ler("perfis", "excluido=eq.false&order=nome"), pluginsAtivos()]);
+  const [linhas, ativos] = await Promise.all([ler("ordens", "order=numero.desc"), pluginsAtivos()]);
   const ordens = linhas.map(osDe), valores = ativos.has("estoque") && pode("financeiro");
-  const clientes = [...new Set(ordens.map((o) => o.cliente).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const equipamentos = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), o])).values()];
-  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", per: "mes", detalhes: true });
+  const clientes = [...new Map(ordens.filter((o) => o.cliente).map((o) => [normalizar(o.cliente), o.cliente])).values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const frotas = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), o])).values()].sort((a, b) => a.serie.localeCompare(b.serie, "pt-BR"));
+  const meses = mesesComOs(ordens);
+  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", mes: meses[0][0], serie: "", cliente: "", marcadas: null, detalhes: true, valores: false });
   const opt = (v, r, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(r)}</option>`;
-  const hoje = new Date(), mesAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
-  $("#conteudo").innerHTML = msgHtml() + `<h1>Relatórios</h1><p class="sub">Escolha os filtros e gere o PDF (para imprimir ou enviar) ou a planilha do Excel.</p>
-    <div class="cartao"><b>1. O que você quer saber?</b>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">${[["periodo", "Resumo de um período"], ["equipamento", "Histórico de um equipamento"], ["cliente", "Histórico de um cliente"]]
-        .map(([v, r]) => `<label class="btn ${f.tipo === v ? "" : "linha2"}" style="cursor:pointer"><input type="radio" name="tipo" value="${v}" ${f.tipo === v ? "checked" : ""} style="display:none">${r}</label>`).join("")}</div>
-      <p class="muted" id="explica" style="margin-top:8px"></p></div>
-    <div class="cartao"><b>2. Filtros</b><div class="dois" style="margin-top:10px">
-      <label class="campo">Período<select id="per">${[["mes", "Este mês"], ["anterior", "Mês passado"], ["escolher", "Escolher o mês"], ["datas", "Entre duas datas"], ["ano", "Este ano"], ["tudo", "Todo o período"]].map(([v, r]) => opt(v, r, f.per === v)).join("")}</select></label>
-      <label class="campo" id="lmes">Mês<input id="mes" type="month" value="${esc(f.mes || mesAtual)}"></label>
-      <label class="campo" id="lde">De<input id="de" type="date" value="${esc(f.de || "")}"></label><label class="campo" id="late">Até<input id="ate" type="date" value="${esc(f.ate || isoDe(Date.now()))}"></label>
-      <label class="campo" id="lcli">Cliente<input id="cli" list="relCli" value="${esc(f.cliente || "")}" placeholder="Todos os clientes"></label>
-      <label class="campo" id="lsn">Equipamento (frota / nº de série)<input id="sn" list="relSn" value="${esc(f.serie || "")}" placeholder="Todos os equipamentos"></label>
-      <label class="campo">Unidade<select id="uni">${opt("", "Todas")}${unidades.map((u) => opt(u.id, u.nome, f.unidade === u.id)).join("")}</select></label>
-      <label class="campo">Técnico<select id="tec">${opt("", "Todos")}${pessoas.filter((x) => x.papel !== "SUPORTE").map((x) => opt(x.id, x.nome, f.tecnico === x.id)).join("")}</select></label>
-      <label class="campo">Situação<select id="st">${opt("", "Todas")}${opt("abertas", "Só em aberto", f.status === "abertas")}${opt("entregues", "Só entregues", f.status === "entregues")}</select></label></div>
-      <datalist id="relCli">${clientes.map((c) => `<option value="${esc(c)}">`).join("")}</datalist>
-      <datalist id="relSn">${equipamentos.map((o) => `<option value="${esc(o.serie)}">${esc(o.aeronave)} · ${esc(o.cliente)}</option>`).join("")}</datalist></div>
-    <div class="cartao"><b>3. Gerar</b><div id="previa" class="muted" style="margin:8px 0"></div>
-      <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
-      ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
-      <div id="erroRel" class="msg erro" style="display:none"></div>
-      <button class="btn" id="pdf">Gerar PDF</button> <button class="btn linha2" id="xlsx">Exportar Excel (.xlsx)</button>
-      <p class="muted" style="margin-top:8px">No PDF, escolha "Salvar como PDF" na janela de impressão (no celular: Compartilhar › Imprimir › Salvar como PDF).</p></div>`;
-
-  const lerFiltros = () => Object.assign(f, { tipo: document.querySelector('[name="tipo"]:checked').value, per: $("#per").value, mes: $("#mes").value, de: $("#de").value, ate: $("#ate").value,
-    cliente: $("#cli").value.trim(), serie: $("#sn").value.trim(), unidade: $("#uni").value, tecnico: $("#tec").value, status: $("#st").value,
-    detalhes: $("#det").checked, valores: !!$("#val")?.checked });
-  const explica = { periodo: "Quantas OS entraram, quais equipamentos, o que mais quebrou, peças usadas e quem trabalhou.",
-    equipamento: "Todas as vezes que o equipamento veio para a oficina: o que tinha, o que foi feito, peças e quem arrumou.",
-    cliente: "Todos os equipamentos do cliente, quantas vezes cada um veio, o que foi feito e quem arrumou." };
-  const atualizar = () => {
-    lerFiltros();
-    document.querySelectorAll('[name="tipo"]').forEach((r) => r.parentElement.className = "btn" + (r.checked ? "" : " linha2"));
-    $("#explica").textContent = explica[f.tipo];
-    $("#lmes").style.display = f.per === "escolher" ? "" : "none";
-    $("#lde").style.display = $("#late").style.display = f.per === "datas" ? "" : "none";
-    try { const { lista } = filtrarOs(ordens, f);
-      $("#previa").innerHTML = `<b>${pl(lista.length, "OS encontrada", "OS encontradas")}</b> · ${pl(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamento", "equipamentos")} · ${pl(new Set(lista.map((o) => normalizar(o.cliente))).size, "cliente", "clientes")}`;
-    } catch (e) { $("#previa").textContent = e.message; }
+  // As OS do equipamento ou do cliente escolhido (mais novas primeiro: o que importa é a data)
+  const doAlvo = () => f.tipo === "equipamento" ? ordens.filter((o) => f.serie && normalizar(o.serie) === normalizar(f.serie))
+    : f.tipo === "cliente" ? ordens.filter((o) => f.cliente && normalizar(o.cliente) === normalizar(f.cliente)) : [];
+  const escolhidas = () => {
+    if (f.tipo === "periodo") { const [a, m] = f.mes.split("-").map(Number), ini = Date.UTC(a, m - 1, 1), fim = Date.UTC(a, m, 1);
+      return { lista: ordens.filter((o) => o.data >= ini && o.data < fim).sort((x, y) => x.data - y.data || x.numero - y.numero), p: { texto: nomeMesChave(f.mes) } }; }
+    const l = doAlvo().filter((o) => !f.marcadas || f.marcadas.has(o.numero)).sort((x, y) => x.data - y.data || x.numero - y.numero);
+    return { lista: l, p: { texto: l.length ? (data(l[0].data) === data(l[l.length - 1].data) ? data(l[0].data) : `${data(l[0].data)} a ${data(l[l.length - 1].data)}`) : "—" } };
   };
-  document.querySelectorAll("#conteudo input, #conteudo select").forEach((e) => { e.oninput = e.onchange = atualizar; });
-  atualizar();
-
-  const preparar = () => {
-    lerFiltros(); $("#erroRel").style.display = "none";
-    if (f.tipo === "equipamento" && !f.serie) throw new Error("Escolha o equipamento (frota / nº de série).");
-    if (f.tipo === "cliente" && !f.cliente) throw new Error("Escolha o cliente.");
-    const r = filtrarOs(ordens, f);
-    if (!r.lista.length) throw new Error("Nenhuma OS com esses filtros.");
-    return { ...r, filtros: textoFiltros(f, r.p, unidades, pessoas) };
+  const pintar = () => {
+    const alvo = doAlvo().sort((a, b) => b.data - a.data || b.numero - a.numero);
+    if (f.tipo !== "periodo" && !f.marcadas) f.marcadas = new Set(alvo.map((o) => o.numero));
+    $("#conteudo").innerHTML = msgHtml() + `<h1>Relatórios</h1><p class="sub">Escolha o tipo, depois o que entra, e gere o PDF ou a planilha.</p>
+      <div class="cartao"><b>1. Tipo de relatório</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+        ${[["periodo", "Por período"], ["equipamento", "Por frota / equipamento"], ["cliente", "Por cliente"]].map(([v, r]) => `<button class="btn ${f.tipo === v ? "" : "linha2"}" data-tipo="${v}">${r}</button>`).join("")}</div></div>
+      <div class="cartao"><b>2. ${f.tipo === "periodo" ? "Mês" : f.tipo === "equipamento" ? "Frota / equipamento" : "Cliente"}</b><div style="margin-top:10px">
+        ${f.tipo === "periodo" ? `<select id="mes" style="width:100%;max-width:360px;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${meses.map(([k, n]) => opt(k, `${nomeMesChave(k)} · ${pl(n, "OS", "OS")}`, f.mes === k)).join("")}</select>
+          <p class="muted" style="margin-top:8px">Entram todas as OS que deram entrada no mês.</p>`
+        : f.tipo === "equipamento" ? `<select id="alvo" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${opt("", "Escolha a frota…")}${frotas.map((o) => opt(o.serie, `${o.serie} · ${o.aeronave} · ${o.cliente}`, normalizar(f.serie) === normalizar(o.serie))).join("")}</select>`
+        : `<select id="alvo" style="width:100%;padding:10px;border:1.5px solid #C7CCD6;border-radius:10px">${opt("", "Escolha o cliente…")}${clientes.map((c) => opt(c, c, normalizar(f.cliente) === normalizar(c))).join("")}</select>`}
+        ${f.tipo !== "periodo" && alvo.length ? `<div style="margin-top:14px"><label class="linha" style="cursor:pointer;font-weight:700"><input type="checkbox" id="todas" ${f.marcadas.size === alvo.length ? "checked" : ""}> Todas as OS (${alvo.length})</label>
+          ${alvo.map((o) => `<label class="linha" style="cursor:pointer;gap:12px"><input type="checkbox" data-n="${Number(o.numero)}" ${f.marcadas.has(o.numero) ? "checked" : ""}>
+            <div class="cresce"><b style="font-size:16px">${data(o.data)}</b> · OS nº ${os4(o.numero)}<div class="muted">${esc(f.tipo === "cliente" ? `${o.aeronave} · ${o.serie}` : o.cliente)} · ${esc(o.categoria || o.tipo || "")}${o.problema ? " — " + esc(o.problema.slice(0, 80)) : ""}</div></div>${selo(o.status)}</label>`).join("")}</div>` : ""}</div></div>
+      <div class="cartao"><b>3. Gerar</b><div class="muted" style="margin:8px 0" id="previa"></div>
+        <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
+        ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
+        <div id="erroRel" class="msg erro" style="display:none"></div>
+        <button class="btn" id="pdf">Gerar PDF</button> <button class="btn linha2" id="xlsx">Exportar Excel (.xlsx)</button>
+        <p class="muted" style="margin-top:8px">No PDF, escolha "Salvar como PDF" no destino da impressão (no celular: Compartilhar › Imprimir › Salvar como PDF).</p></div>`;
+    const prev = () => { const { lista } = escolhidas();
+      $("#previa").innerHTML = `<b>${pl(lista.length, "OS no relatório", "OS no relatório")}</b>` + (lista.length ? ` · ${pl(new Set(lista.map((o) => normalizar(o.serie))).size, "equipamento", "equipamentos")} · ${pl(new Set(lista.map((o) => normalizar(o.cliente))).size, "cliente", "clientes")}` : ""); };
+    prev();
+    document.querySelectorAll("[data-tipo]").forEach((b) => b.onclick = () => { f.tipo = b.dataset.tipo; f.marcadas = null; pintar(); });
+    if ($("#mes")) $("#mes").onchange = () => { f.mes = $("#mes").value; prev(); };
+    if ($("#alvo")) $("#alvo").onchange = () => { f[f.tipo === "equipamento" ? "serie" : "cliente"] = $("#alvo").value; f.marcadas = null; pintar(); };
+    if ($("#todas")) $("#todas").onchange = () => { f.marcadas = $("#todas").checked ? new Set(alvo.map((o) => o.numero)) : new Set(); pintar(); };
+    document.querySelectorAll("[data-n]").forEach((c) => c.onchange = () => { const n = Number(c.dataset.n); c.checked ? f.marcadas.add(n) : f.marcadas.delete(n);
+      $("#todas").checked = f.marcadas.size === alvo.length; prev(); });
+    $("#det").onchange = () => { f.detalhes = $("#det").checked; };
+    if ($("#val")) $("#val").onchange = () => { f.valores = $("#val").checked; };
+    const preparar = () => {
+      $("#erroRel").style.display = "none";
+      if (f.tipo === "equipamento" && !f.serie) throw new Error("Escolha a frota / equipamento.");
+      if (f.tipo === "cliente" && !f.cliente) throw new Error("Escolha o cliente.");
+      const r = escolhidas();
+      if (!r.lista.length) throw new Error(f.tipo === "periodo" ? "Nenhuma OS nesse mês." : "Marque pelo menos uma OS.");
+      const filtros = f.tipo === "periodo" ? `Período: ${r.p.texto}` : `${pl(r.lista.length, "OS escolhida", "OS escolhidas")} · ${r.p.texto}`;
+      return { ...r, filtros };
+    };
+    const falhar = (e) => { $("#erroRel").style.display = "block"; $("#erroRel").textContent = e.message; };
+    $("#pdf").onclick = () => { try { const r = preparar(); imprimirRelatorio(f, r, valores && f.valores);
+      auditarAqui(`Gerou relatório em PDF (${({ periodo: "período", equipamento: "frota " + f.serie, cliente: "cliente " + f.cliente })[f.tipo]}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+    $("#xlsx").onclick = () => { try { const r = preparar(); baixarExcel(r.lista, { texto: f.tipo === "periodo" ? r.p.texto : (f.tipo === "equipamento" ? f.serie : f.cliente) }, valores);
+      auditarAqui(`Exportou planilha Excel (${pl(r.lista.length, "OS", "OS")}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
   };
-  const falhar = (e) => { $("#erroRel").style.display = "block"; $("#erroRel").textContent = e.message; };
-  $("#pdf").onclick = () => { try { const r = preparar(); imprimirRelatorio(f, r, valores && f.valores);
-    auditarAqui(`Gerou relatório em PDF (${({ periodo: "resumo do período", equipamento: "equipamento " + f.serie, cliente: "cliente " + f.cliente })[f.tipo]}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
-  $("#xlsx").onclick = () => { try { const r = preparar(); baixarExcel(r.lista, r.p, valores);
-    auditarAqui(`Exportou planilha Excel (${pl(r.lista.length, "OS", "OS")}, ${r.p.texto})`).catch(() => {}); } catch (e) { falhar(e); } };
+  if (!meses.some(([k]) => k === f.mes)) f.mes = meses[0][0];
+  pintar();
 }
 
 // ---------- PDF: monta a página de impressão e abre "Salvar como PDF" ----------
@@ -1138,7 +1112,7 @@ function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
   } else if (f.tipo === "cliente") {
     titulo = `Histórico do cliente ${lista[0].cliente}`;
     const porEquip = [...new Map(lista.map((o) => [normalizar(o.serie), lista.filter((x) => normalizar(x.serie) === normalizar(o.serie))])).values()];
-    corpo = `<div class="rel-kpis">${kpi(lista.length, "OS no período")}${kpi(porEquip.length, "equipamentos")}${kpi(lista.filter((o) => o.status !== "Entregue").length, "em aberto")}${kpi(retornos, "retornos")}</div>
+    corpo = `<div class="rel-kpis">${kpi(lista.length, "OS escolhidas")}${kpi(porEquip.length, "equipamentos")}${kpi(lista.filter((o) => o.status !== "Entregue").length, "em aberto")}${kpi(retornos, "retornos")}</div>
       <h2>Equipamentos</h2>${tabela(["Equipamento", "Frota / SN", "Vezes", "Última entrada", "Quem mais arrumou"], porEquip.map((l) => [esc(l[0].aeronave), esc(l[0].serie), l.length,
         data(l[l.length - 1].data), esc((contar(l, (o) => o.finalizacao?.tecnicoNome)[0] || ["—"])[0])]))}
       <h2>O que mais precisou</h2>${ranking(contar(lista, (o) => o.categoria || o.tipo), "Categoria")}`;
@@ -1154,10 +1128,10 @@ function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
   if (comValores) { const s = somaValores(); corpo += `<h2>Valores</h2><div class="rel-kpis">${kpi(reais(s.total), "cobrado")}${kpi(reais(s.pago), "recebido")}${kpi(reais(s.saldo), "a receber")}${kpi(lista.filter((o) => o.cobranca).length, "OS cobradas")}</div>`; }
   if (f.detalhes) corpo += `<h2>Detalhe de cada OS</h2>${lista.map(detalheOs).join("")}`;
   const div = document.createElement("div"); div.id = "impressao";
-  div.innerHTML = `<div class="rel-cab"><img src="../logo.png" alt=""><div><h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
+  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead><tfoot><tr><td><div class="rel-espaco"></div></td></tr></tfoot><tbody><tr><td><div class="rel-cab"><img src="../logo.png" alt=""><div><h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
       <div class="dir">Gerado em ${dataHora(Date.now())}<br>por ${esc(estado.eu.nome)}</div></div>
     <div class="rel-filtros">${esc(filtros)}</div>${corpo}
-    <div class="rel-rod">SYNCRONAG · relatório gerado pelo painel · ${pl(lista.length, "ordem de serviço", "ordens de serviço")}</div>`;
+    <div class="rel-rod">SYNCRONAG · relatório gerado pelo painel · ${pl(lista.length, "ordem de serviço", "ordens de serviço")}</div></td></tr></tbody></table>`;
   document.getElementById("impressao")?.remove(); document.body.append(div);
   const tituloAntes = document.title; document.title = "Relatorio - " + titulo.replace(/[\\/:*?"<>|]/g, "-");
   const fim = () => { div.remove(); document.title = tituloAntes; window.removeEventListener("afterprint", fim); };

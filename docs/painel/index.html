@@ -109,11 +109,14 @@
     .kpis { grid-template-columns:1fr 1fr !important; }
   }
   @media print {
-    @page { size:A4; margin:12mm; }
+    @page { size:A4; margin:0; }
+    html, body { background:#fff !important; }
     body > *:not(#impressao) { display:none !important; }
     #impressao { display:block !important; font-size:10.5pt; color:#111; }
     #impressao * { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
   }
+  table.rel-folha { width:100%; border-collapse:collapse; } table.rel-folha > * > tr > td { padding:0 13mm !important; border:0 !important; background:none !important; }
+  .rel-espaco { height:11mm; }
   .rel-cab { display:flex; align-items:center; gap:12px; border-bottom:3px solid var(--azul); padding-bottom:8px; margin-bottom:10px; }
   .rel-cab img { width:42px; height:42px; border-radius:10px; }
   .rel-cab h1 { font-size:18pt; margin:0; } .rel-cab .dir { margin-left:auto; text-align:right; font-size:9pt; color:#555; }

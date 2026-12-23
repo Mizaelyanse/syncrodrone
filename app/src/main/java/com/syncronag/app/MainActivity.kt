@@ -29,7 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria, Clientes }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria, Clientes, Relatorios }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     AberturaApp(primeiraVez) { Abertura.marcarVista(this); abertura = false }
                 } else {
                     App(osParaAbrir.value, { osParaAbrir.value = null }, retomadas.intValue)
-                    VerificarAtualizacao() // pop-up se houver versão nova
+                    VerificarAtualizacao(retomadas.intValue) // pop-up se houver versão nova (ao abrir e ao voltar ao app)
                 }
             }
         }
@@ -217,6 +217,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 Tela.Andamento -> TelaRegistros(servidor, s, voltar, abaInicial = "andamento")
                 Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
                 Tela.Graficos -> TelaGraficos(servidor, s, voltar)
+                Tela.Relatorios -> TelaRelatorios(servidor, s, voltar)
                 Tela.Regras -> TelaRegras(servidor, s, { ir(Tela.Configuracoes) }) { versaoRegras++ }
                 Tela.Plugins -> TelaPlugins(servidor, s, voltar) { versaoPlugins++ }
                 Tela.Estoque -> TelaEstoque(servidor, s, voltar)

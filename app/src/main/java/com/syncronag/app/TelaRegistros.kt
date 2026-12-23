@@ -1,6 +1,5 @@
 package com.syncronag.app
 
-import androidx.compose.material3.SegmentedButton
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -195,7 +194,7 @@ fun TelaRegistros(
     // Registro = biblioteca: só OS já entregues (não se altera mais nada)
     val encerradas = ordens.filter { !it.status.aberta }
     val titulo = when {
-        aba != "registros" -> "Ordens de serviço"
+        aba == "andamento" -> "OS em andamento"
         pastaMes != null -> nomeMes(ordens.firstOrNull { chaveMes(it.data) == pastaMes }?.data ?: 0)
         pastaAno != null -> "Registros $pastaAno"
         else -> "Histórico"
@@ -204,23 +203,6 @@ fun TelaRegistros(
         titulo,
         { if (aba == "registros" && pastaMes != null) pastaMes = null else if (aba == "registros" && pastaAno != null) pastaAno = null else voltar() },
     ) {
-        // ---------- Abas ----------
-        if (pastaAno == null || aba != "registros") {
-            // Três abas de largura igual (nada cortado na lateral)
-            val abas = listOf("andamento" to "Abertas ${abertas.size}", "registros" to "Entregues ${encerradas.size}", "aeronaves" to "Frota")
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                abas.forEachIndexed { i, (id, rotulo) ->
-                    SegmentedButton(
-                        selected = aba == id,
-                        onClick = { aba = id },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, abas.size),
-                        icon = {},
-                        label = { Text(rotulo, maxLines = 1) },
-                    )
-                }
-            }
-        }
-
         // ---------- Busca (Registros e Aeronaves; o Andamento é só as pastas) ----------
         if (aba != "andamento") OutlinedTextField(
             value = busca,
@@ -293,14 +275,6 @@ fun TelaRegistros(
                     .filter { casa(it) }
                     .sortedWith(compareByDescending<OrdemServico> { it.data }.thenByDescending { it.numero })
 
-                if (sessao.pode(Permissao.PLANILHAS) && lista.isNotEmpty()) {
-                    BotaoExportar(
-                        if (filtrando) "Exportar planilha (${lista.size} OS filtradas)" else "Exportar planilha (todas as ${lista.size} OS)",
-                        "SYNCRONAG-ordens.csv",
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                        registrar = { servidor.registrarAcesso(sessao, it) },
-                    ) { Planilha.ordens(lista) }
-                }
                 if (encerradas.isEmpty()) Text("Nenhuma OS entregue ainda. As OS chegam aqui depois da retirada do equipamento.")
                 else if (lista.isEmpty()) Text("Nada encontrado.")
 

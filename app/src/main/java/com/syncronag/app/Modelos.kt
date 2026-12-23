@@ -33,7 +33,7 @@ enum class Permissao(val chave: String, val rotulo: String) {
     GRAFICOS("graficos", "Gráficos"),
     AUDITORIA("auditoria", "Auditoria"),
     REGRAS("regras", "Regras da oficina"),
-    PLANILHAS("planilhas", "Exportar planilhas"),
+    PLANILHAS("planilhas", "Relatórios (PDF e Excel)"),
     PLUGINS("plugins", "Pedir plugins"),
     ;
     companion object {

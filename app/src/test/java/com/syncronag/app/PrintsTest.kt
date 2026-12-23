@@ -234,6 +234,15 @@ class PrintsTest {
     }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v23_relatorios_periodo() { adm(); abrir(); clica("Relatórios"); print("v23_relatorios_periodo") }
+    @Test fun v24_relatorios_cliente() {
+        val cliente = servidor.ordens(adm()).groupBy { it.cliente }.maxBy { it.value.size }.key
+        adm(); abrir(); clica("Relatórios"); clica("Por cliente")
+        tela.mainClock.autoAdvance = true
+        tela.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput(cliente.take(4))
+        tela.waitForIdle(); tela.mainClock.autoAdvance = false
+        clica(cliente); print("v24_relatorios_cliente")
+    }
     @Test fun v09_registros() { adm(); abrir(); clica("Histórico"); print("v09_registros") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")

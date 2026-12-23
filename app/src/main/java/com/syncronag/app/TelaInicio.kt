@@ -230,6 +230,7 @@ fun TelaInicio(
         if (sessao.pode(Permissao.GRAFICOS)) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
         if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque)) // técnico: Estoque | Registros
         add(Atalho(Tela.Registros, "Histórico", Icons.AutoMirrored.Filled.List))
+        if (sessao.pode(Permissao.PLANILHAS)) add(Atalho(Tela.Relatorios, "Relatórios", IconeRelatorio))
         if (clientesAtivo) add(Atalho(Tela.Clientes, "Clientes e frota", Icons.Filled.Person))
         if (sessao.pode(Permissao.FINANCEIRO) && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
         if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque))
