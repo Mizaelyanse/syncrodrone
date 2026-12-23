@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src https://yjfevmsyyynwodtalkfg.supabase.co; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Conferir auditoria · SYNCRONAG</title>
+<link rel="icon" href="../logo.png">
+<style>
+  :root { --azul:#1877F2; --tinta:#0E1116; --cinza:#5B6270; --linha:#E3E7EF; --verde:#1B7F3B; --erro:#C62828; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--tinta); background:#F4F6FA; }
+  header { background:var(--azul); color:#fff; padding:22px 20px 56px; text-align:center; }
+  header img { width:54px; height:54px; border-radius:14px; box-shadow:0 0 0 2px rgba(255,255,255,.5); }
+  header h1 { margin:10px 0 4px; font-size:22px; } header p { margin:0; opacity:.92; }
+  main { max-width:620px; margin:-36px auto 32px; padding:0 14px; }
+  .cartao { background:#fff; border-radius:18px; padding:22px; box-shadow:0 6px 24px rgba(14,17,22,.07); margin-bottom:14px; }
+  label { font-weight:600; font-size:14px; }
+  .linha { display:flex; gap:10px; margin-top:8px; }
+  input { flex:1; padding:13px 14px; border:1.5px solid #C7CCD6; border-radius:12px; font-size:18px; letter-spacing:2px; text-transform:uppercase; font-family:ui-monospace,Menlo,Consolas,monospace; }
+  button { background:var(--azul); color:#fff; border:0; border-radius:12px; padding:0 22px; font-size:16px; font-weight:700; cursor:pointer; }
+  .res { border-radius:14px; padding:18px; margin-top:16px; }
+  .ok { background:#E6F4EA; border:1.5px solid #9FD3AF; } .ruim { background:#FDECEA; border:1.5px solid #F2B8B2; } .neutro { background:#F4F6FA; border:1.5px solid var(--linha); }
+  .res h2 { margin:0 0 6px; font-size:20px; } .ok h2 { color:var(--verde); } .ruim h2 { color:var(--erro); }
+  .kv { display:grid; grid-template-columns:140px 1fr; gap:6px 12px; font-size:14px; margin-top:12px; } .kv div:nth-child(odd) { color:var(--cinza); }
+  .hash { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; word-break:break-all; }
+  .muted { color:var(--cinza); font-size:14px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header><img src="../logo.png" alt=""><h1>Conferir auditoria</h1><p>Selo de garantia SYNCRONAG</p></header>
+<main>
+  <div class="cartao">
+    <label for="codigo">Código do selo (está no PDF da auditoria)</label>
+    <div class="linha"><input id="codigo" placeholder="XXXX-XXXX-XXXX" maxlength="14" autocomplete="off"><button id="conferir">Conferir</button></div>
+    <div id="resultado"></div>
+  </div>
+  <div class="cartao muted">
+    <b style="color:var(--tinta)">Como funciona</b><br>
+    Quando o Suporte SYNCRONAG emite uma auditoria, o servidor calcula a impressão digital (SHA-256) de todos os registros do período e guarda junto com o código do selo.
+    Ao conferir, o servidor calcula de novo a partir dos registros como estão hoje. Se for igual, nenhum registro foi alterado, apagado ou incluído no período desde a emissão.
+    Esta página não mostra o conteúdo da auditoria: só confirma se o documento é autêntico e íntegro.
+  </div>
+</main>
+<script src="verificar.js"></script>
+</body>
+</html>

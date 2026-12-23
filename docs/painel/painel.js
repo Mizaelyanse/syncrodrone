@@ -295,7 +295,12 @@ async function cliente(codigo) {
 
 async function listaAuditoria(alvo, empresa) {
   const regs = await ler("auditoria", `empresa=eq.${q(empresa)}&order=em.desc&limit=2000`);
-  alvo.innerHTML = `<div class="cartao"><p class="muted">Registro de tudo o que foi feito na empresa, inclusive pelo suporte. Ninguém altera nem apaga.</p>
+  const suporte = estado.eu.papel === "SUPORTE";
+  alvo.innerHTML = (suporte ? `<div class="cartao"><b>Exportar auditoria com selo SYNCRONAG</b>
+      <p class="muted">PDF para enviar ao cliente, com código de conferência e impressão digital (SHA-256). O cliente confere a autenticidade na página pública de verificação.</p>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><label class="campo" style="margin:0">De (opcional)<input id="selDe" type="date"></label>
+        <label class="campo" style="margin:0">Até<input id="selAte" type="date" value="${isoDe(Date.now() - new Date().getTimezoneOffset() * 6e4)}"></label>
+        <button class="btn" id="selar">Exportar auditoria com selo (PDF)</button></div><div id="erroSelo" class="msg erro" style="display:none;margin-top:10px"></div></div>` : "") + `<div class="cartao"><p class="muted">Registro de tudo o que foi feito na empresa, inclusive pelo suporte. Ninguém altera nem apaga.</p>
     <input id="bAud" placeholder="Buscar (pessoa, ação, nº da OS, data)" style="width:100%;padding:10px 12px;border:1.5px solid #C7CCD6;border-radius:10px">
     <p class="muted" id="nAud"></p><table><tr><th style="width:150px">Quando</th><th style="width:240px">Quem</th><th>O quê</th></tr><tbody id="tAud"></tbody></table></div>`;
   const pintar = () => {
@@ -305,6 +310,68 @@ async function listaAuditoria(alvo, empresa) {
     $("#tAud").innerHTML = f.slice(0, 500).map((r) => `<tr><td>${dataHora(r.em)}</td><td>${esc(r.por_nome)}<div class="muted">${esc(r.papel)}</div></td><td>${r.os ? `OS nº ${os4(r.os)} · ` : ""}${esc(r.acao)}</td></tr>`).join("");
   };
   $("#bAud").oninput = pintar; pintar();
+  if (suporte) $("#selar").onclick = async () => {
+    const b = $("#selar"), erro = $("#erroSelo"); erro.style.display = "none";
+    const deIso = $("#selDe").value, ateIso = $("#selAte").value;
+    try {
+      if (!ateIso) throw new Error("Escolha a data final.");
+      const local = (iso, fim) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d, fim ? 23 : 0, fim ? 59 : 0, fim ? 59 : 0, fim ? 999 : 0).getTime(); };
+      const de = deIso ? local(deIso, false) : 0, ate = local(ateIso, true);
+      if (de > ate) throw new Error("A data inicial é depois da final.");
+      b.disabled = true; b.textContent = "Selando…";
+      const selo = await http("POST", "/rest/v1/rpc/selar_auditoria", { p_empresa: empresa, p_de: de, p_ate: ate });
+      // Os mesmos registros que o servidor selou (em ordem), em páginas de 1000
+      const todos = [];
+      for (let ini = 0; ; ini += 1000) {
+        const l = await ler("auditoria", `empresa=eq.${q(empresa)}&em=gte.${Number(selo.de)}&em=lte.${Number(selo.ate)}&order=em.asc,id.asc&limit=1000&offset=${ini}`);
+        todos.push(...l); if (l.length < 1000) break;
+      }
+      if (todos.length !== Number(selo.qtd)) throw new Error("Os registros mudaram durante a exportação. Tente de novo.");
+      const [emp] = await ler("empresas", "codigo=eq." + q(empresa));
+      imprimirAuditoria(emp, todos, selo);
+      aviso(`Selo ${selo.codigo} emitido (${pl(todos.length, "registro", "registros")}).`);
+    } catch (e) { erro.style.display = "block"; erro.textContent = e.message; }
+    finally { b.disabled = false; b.textContent = "Exportar auditoria com selo (PDF)"; }
+  };
+}
+
+/** PDF da auditoria com o selo: código, SHA-256, declaração e como conferir. */
+function imprimirAuditoria(emp, regs, selo) {
+  const link = new URL("../verificar/?c=" + encodeURIComponent(selo.codigo), location.href).href;
+  const periodo = `${Number(selo.de) > 0 ? dataHora(selo.de) : "desde o início"} a ${dataHora(selo.ate)}`;
+  const carimbo = `<svg viewBox="0 0 120 120" width="104" height="104"><circle cx="60" cy="60" r="56" fill="none" stroke="#1B7F3B" stroke-width="3"/><circle cx="60" cy="60" r="47" fill="none" stroke="#1B7F3B" stroke-width="1.2"/>
+    <path id="arcoS" d="M 18 60 A 42 42 0 0 1 102 60" fill="none"/><path id="arcoI" d="M 22 66 A 38 38 0 0 0 98 66" fill="none"/>
+    <text font-size="10" font-weight="800" fill="#1B7F3B" letter-spacing="1.5"><textPath href="#arcoS" startOffset="50%" text-anchor="middle">SYNCRONAG</textPath></text>
+    <text font-size="8" font-weight="700" fill="#1B7F3B" letter-spacing="1"><textPath href="#arcoI" startOffset="50%" text-anchor="middle">AUDITORIA ÍNTEGRA</textPath></text>
+    <path d="M44 60 l11 11 l22 -24" fill="none" stroke="#1B7F3B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const div = document.createElement("div"); div.id = "impressao"; div.className = "m-auditoria";
+  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead>
+    <tfoot><tr><td><div class="aud-rodape">Selo ${esc(selo.codigo)} · confira em ${esc(link.replace(/\?.*$/, ""))} · SYNCRONAG / BLVCK BLOC Inova Simples · CNPJ 70.653.829/0001-79</div></td></tr></tfoot><tbody><tr><td>
+    <div class="rel-cab"><img src="../logo.png" alt=""><div><h1>Relatório de auditoria</h1><div style="color:#555">Emitido pelo Suporte SYNCRONAG</div></div>
+      <div class="dir">Emitido em ${dataHora(selo.gerado_em)}<br>por ${esc(estado.eu.nome)}</div></div>
+    <div class="aud-selo">${carimbo}<div class="cresce"><div class="t">Selo de garantia SYNCRONAG</div>
+      <div class="kv"><div>Código</div><div><b style="font-size:14pt;letter-spacing:1px">${esc(selo.codigo)}</b></div>
+        <div>Empresa</div><div>${esc(emp?.nome || "")}${emp?.cnpj ? " · CNPJ " + esc(emp.cnpj) : ""}</div>
+        <div>Período</div><div>${periodo}</div><div>Registros</div><div>${pl(regs.length, "registro", "registros")}</div>
+        <div>SHA-256</div><div class="hash">${esc(selo.hash)}</div></div>
+      <div class="conf">Confira a autenticidade em <b>${esc(link)}</b></div></div></div>
+    <h2>Registros</h2>
+    <table><tr><th style="width:5%">#</th><th style="width:17%">Data e hora</th><th style="width:22%">Quem</th><th>O que foi feito</th></tr>
+      ${regs.map((r, i) => `<tr><td>${i + 1}</td><td>${dataHora(r.em)}</td><td>${esc(r.por_nome)}<div style="color:#666;font-size:8pt">${esc(r.papel)}</div></td><td>${r.os ? `OS nº ${os4(r.os)} · ` : ""}${esc(r.acao)}</td></tr>`).join("")}</table>
+    <h2>Declaração de integridade</h2>
+    <div class="aud-decl">
+      <p>A SYNCRONAG declara que este relatório foi gerado diretamente do servidor, pelo Suporte SYNCRONAG, e reproduz na íntegra os ${pl(regs.length, "registro", "registros")} de auditoria da empresa no período indicado.</p>
+      <p><b>Os registros de auditoria são invioláveis:</b> são gravados automaticamente pelo servidor, com data, hora e autor definidos pelo próprio servidor, e não podem ser alterados nem apagados por ninguém, pelo aplicativo, pelo painel ou por acesso direto ao banco de dados. A única remoção possível é a exclusão definitiva da conta, a pedido do próprio titular, conforme a LGPD.</p>
+      <p><b>Como conferir:</b> no momento da emissão, o servidor calculou a impressão digital SHA-256 de todos os registros do período e a guardou com o código ${esc(selo.codigo)}. Na página de verificação, o servidor recalcula a impressão digital a partir dos registros atuais: se for idêntica, nenhum registro foi alterado, apagado ou incluído desde a emissão.</p>
+      <p><b>Auditoria independente:</b> a SYNCRONAG mantém as portas abertas para auditorias externas. Mediante solicitação formal, disponibilizamos o acesso necessário para que um auditor independente confira os registros, a forma de gravação e o cálculo do selo. Contato: blvckbloc@outlook.com · WhatsApp (19) 99517-1628.</p>
+    </div>
+    <div class="aud-ass"><div><div class="l"></div>Suporte SYNCRONAG<br><span>${esc(estado.eu.nome)}</span></div><div><div class="l"></div>Recebido por (cliente)<br><span>Nome e data</span></div></div>
+    </td></tr></tbody></table>`;
+  document.getElementById("impressao")?.remove(); document.body.append(div);
+  const tituloAntes = document.title; document.title = `Auditoria ${emp?.nome || ""} - selo ${selo.codigo}`.replace(/[\\/:*?"<>|]/g, "-");
+  const fim = () => { div.remove(); document.title = tituloAntes; window.removeEventListener("afterprint", fim); };
+  window.addEventListener("afterprint", fim);
+  setTimeout(() => window.print(), 300);
 }
 
 async function nova() {
@@ -1012,7 +1079,7 @@ async function relatorios() {
   const frotas = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), { valor: o.serie, rotulo: `${o.serie} · ${o.aeronave} · ${o.cliente}` }])).values()]
     .sort((a, b) => a.valor.localeCompare(b.valor, "pt-BR"));
   const h = new Date(), hoje = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())), inicioMes = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), 1));
-  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", de: inicioMes, ate: hoje, serie: "", cliente: "", marcadas: null, detalhes: true, valores: false });
+  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", de: inicioMes, ate: hoje, serie: "", cliente: "", marcadas: null, detalhes: true, valores: false, modelo: "classico" });
   if (!f.de) { f.de = inicioMes; f.ate = hoje; }
   const campo = () => f.tipo === "equipamento" ? "serie" : "cliente";
   const opcoes = () => f.tipo === "equipamento" ? frotas : clientes;
@@ -1041,6 +1108,9 @@ async function relatorios() {
         : `<input id="alvo" autocomplete="off" value="${esc(f[campo()])}" placeholder="${f.tipo === "equipamento" ? "Digite a frota ou o nº de série" : "Digite o nome do cliente"}" ${estilo.replace('style="', 'style="width:100%;')}>
           <div id="sug"></div><div id="lista"></div>`}</div></div>
     <div class="cartao"><b>3. Gerar</b><div class="muted" style="margin:8px 0" id="previa"></div>
+      <div style="margin:4px 0 12px"><div class="muted" style="margin-bottom:6px">Modelo do PDF</div><div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${[["classico", "Clássico", "limpo, preto e branco"], ["moderno", "Moderno", "cartões em azul claro"], ["laudo", "Laudo técnico", "formal, com assinatura"]].map(([v, r, d]) =>
+          `<label class="btn ${(f.modelo || "classico") === v ? "" : "linha2"}" style="cursor:pointer;text-align:left;line-height:1.25"><input type="radio" name="modelo" value="${v}" ${(f.modelo || "classico") === v ? "checked" : ""} style="display:none">${r}<br><small style="font-weight:400;opacity:.85">${d}</small></label>`).join("")}</div></div>
       <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
       ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
       <div id="erroRel" class="msg erro" style="display:none"></div>
@@ -1071,6 +1141,8 @@ async function relatorios() {
   if ($("#alvo")) { $("#alvo").oninput = () => { f[campo()] = $("#alvo").value; f.marcadas = null; pintarAlvo(); }; pintarAlvo(); }
   $("#det").onchange = () => { f.detalhes = $("#det").checked; };
   if ($("#val")) $("#val").onchange = () => { f.valores = $("#val").checked; };
+  document.querySelectorAll('[name="modelo"]').forEach((r) => r.onchange = () => { f.modelo = r.value;
+    document.querySelectorAll('[name="modelo"]').forEach((x) => x.parentElement.className = "btn" + (x.checked ? "" : " linha2")); });
   const preparar = () => {
     $("#erroRel").style.display = "none";
     if (f.tipo !== "periodo" && !achado()) throw new Error(f.tipo === "equipamento" ? "Digite e escolha a frota / equipamento." : "Digite e escolha o cliente.");
@@ -1138,8 +1210,11 @@ function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
   }
   if (comValores) { const s = somaValores(); corpo += `<h2>Valores</h2><div class="rel-kpis">${kpi(reais(s.total), "cobrado")}${kpi(reais(s.pago), "recebido")}${kpi(reais(s.saldo), "a receber")}${kpi(lista.filter((o) => o.cobranca).length, "OS cobradas")}</div>`; }
   if (f.detalhes) corpo += `<h2>Detalhe de cada OS</h2>${lista.map(detalheOs).join("")}`;
-  const div = document.createElement("div"); div.id = "impressao";
-  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead><tfoot><tr><td><div class="rel-espaco"></div></td></tr></tfoot><tbody><tr><td><div class="rel-cab"><img src="../logo.png" alt=""><div><h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
+  const modelo = f.modelo || "classico";
+  if (modelo === "laudo") corpo += `<h2>Responsáveis</h2><div class="aud-ass"><div><div class="l"></div>Responsável técnico<br><span>Nome, assinatura e data</span></div>
+    <div><div class="l"></div>Cliente / recebido por<br><span>Nome, assinatura e data</span></div></div>`;
+  const div = document.createElement("div"); div.id = "impressao"; div.className = "m-" + modelo;
+  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead><tfoot><tr><td><div class="rel-espaco"></div></td></tr></tfoot><tbody><tr><td><div class="rel-cab"><img src="../logo.png" alt=""><div>${modelo === "laudo" ? '<div class="sobre">Relatório técnico</div>' : ""}<h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
       <div class="dir">Gerado em ${dataHora(Date.now())}<br>por ${esc(estado.eu.nome)}</div></div>
     <div class="rel-filtros">${esc(filtros)}</div>${corpo}
     <div class="rel-rod">SYNCRONAG · relatório gerado pelo painel · ${pl(lista.length, "ordem de serviço", "ordens de serviço")}</div></td></tr></tbody></table>`;
