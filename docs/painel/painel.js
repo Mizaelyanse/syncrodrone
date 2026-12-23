@@ -402,19 +402,20 @@ async function nova() {
 
 // Tudo o que pede atenção do suporte, num lugar só
 async function buscarNotificacoes() {
-  const [ped, exc, travados, erros] = await Promise.all([
+  const [ped, exc, travados, erros, selos] = await Promise.all([
     ler("pedidos_plugin", "order=em.desc"),
     ler("pedidos_exclusao", "concluido_em=eq.0&order=em.desc"),
     ler("perfis", "travado=eq.true&excluido=eq.false"),
     ler("perfis", "travado=eq.false&excluido=eq.false&falhas=gt.0"),
+    ler("pedidos_selo", "status=eq.Pendente&order=em.asc").catch(() => []),
   ]);
-  return { ped, pend: ped.filter((p) => p.status === "Pendente"), exc, travados, erros };
+  return { ped, pend: ped.filter((p) => p.status === "Pendente"), exc, travados, erros, selos };
 }
 
 async function contarNotificacoes() {
   try {
     const n = await buscarNotificacoes();
-    const total = n.pend.length + n.exc.length + n.travados.length;
+    const total = n.pend.length + n.exc.length + n.travados.length + n.selos.length;
     const el = $("#contador"); if (el) el.textContent = total ? String(total) : "";
   } catch (e) { /* o contador é só um extra */ }
 }
@@ -422,11 +423,17 @@ async function contarNotificacoes() {
 const PAPEL = { ADM: "Administrador", TECNICO: "Técnico", SUPORTE: "Suporte" };
 
 async function notificacoes() {
-  const { ped, pend, exc, travados, erros } = await buscarNotificacoes();
+  const { ped, pend, exc, travados, erros, selos } = await buscarNotificacoes();
   const nomePlugin = (id) => PLUGINS.find(([x]) => x === id)?.[1] || id;
-  const urgentes = pend.length + exc.length + travados.length;
+  const urgentes = pend.length + exc.length + travados.length + selos.length;
+  const zap = (n) => "https://wa.me/" + (String(n).length <= 11 ? "55" : "") + String(n).replace(/\D/g, "");
   $("#conteudo").innerHTML = msgHtml() + `<h1>Notificações</h1>
-    <p class="sub">${urgentes ? `${pl(urgentes, "item aguardando", "itens aguardando")} você.` : "Tudo em dia."} Alertas importantes dos clientes: plugins, senhas e pedidos de exclusão.</p>
+    <p class="sub">${urgentes ? `${pl(urgentes, "item aguardando", "itens aguardando")} você.` : "Tudo em dia."} Alertas importantes dos clientes: plugins, auditorias, senhas e pedidos de exclusão.</p>
+    <div class="cartao ${selos.length ? "atencao" : ""}"><b>Pedidos de auditoria com selo</b><p class="muted">Chame no WhatsApp, exporte a auditoria com selo na ficha do cliente e envie o PDF na conversa.</p>
+      ${selos.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.empresa_nome)}</b> · pedido por ${esc(p.pedido_por)} em ${dataHora(p.em)}
+        <div class="muted">WhatsApp ${esc(p.whatsapp)}${p.motivo ? " · " + esc(p.motivo) : ""}</div></div>
+        <a class="btn" href="${esc(zap(p.whatsapp))}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>
+        <button class="btn linha2" data-selo-abrir="${esc(p.empresa)}">Abrir auditoria</button><button class="btn linha2" data-selo-ok="${esc(p.id)}">Marcar como enviado</button></div>`).join("") || '<p class="muted">Nenhum pedido aguardando.</p>'}</div>
     <div class="cartao ${pend.length ? "atencao" : ""}"><b>Pedidos de plugin</b>${pend.map((p) => `<div class="linha"><div class="cresce"><b>${esc(p.empresa_nome)} · ${esc(nomePlugin(p.plugin))}</b><div class="muted">Pedido por ${esc(p.pedido_por)} em ${dataHora(p.em)}</div></div>
       <button class="btn" data-ok="${esc(p.id)}">Liberar</button><button class="btn perigo" data-nao="${esc(p.id)}">Recusar</button></div>`).join("") || '<p class="muted">Nenhum pedido aguardando.</p>'}</div>
     <div class="cartao ${travados.length ? "atencao" : ""}"><b>Senhas travadas</b><p class="muted">Erraram a senha vezes demais e não conseguem entrar.</p>${travados.map((u) => `<div class="linha"><div class="cresce"><b>${esc(u.nome)}</b> · ${esc(PAPEL[u.papel] || u.papel)} · ${esc(u.empresa)}</div><button class="btn linha2" data-dest="${esc(u.id)}">Destravar</button></div>`).join("") || '<p class="muted">Ninguém travado.</p>'}</div>
@@ -445,6 +452,9 @@ async function notificacoes() {
       await auditar(p.empresa, (aprovar ? "Suporte liberou o plugin " : "Suporte recusou o plugin ") + nome);
     }, aprovar ? "Plugin liberado." : "Pedido recusado."); };
   document.querySelectorAll("[data-ok]").forEach((b) => b.onclick = () => responder(b.dataset.ok, true));
+  document.querySelectorAll("[data-selo-abrir]").forEach((b) => b.onclick = () => { estado.cache.aba = "auditoria"; location.hash = "#cliente/" + encodeURIComponent(b.dataset.seloAbrir); });
+  document.querySelectorAll("[data-selo-ok]").forEach((b) => b.onclick = () => { if (confirm("Confirma que o PDF com selo já foi enviado pelo WhatsApp? O cliente recebe um aviso."))
+    acao(() => mudar("pedidos_selo", "id=eq." + q(b.dataset.seloOk), { status: "Enviado" }), "Pedido marcado como enviado."); });
   document.querySelectorAll("[data-nao]").forEach((b) => b.onclick = () => responder(b.dataset.nao, false));
   document.querySelectorAll("[data-exc]").forEach((b) => b.onclick = () => { if (confirm("Excluir agora, sem esperar os 30 dias? Pedido do administrador apaga a empresa inteira (OS, fotos, clientes, estoque, logins). Não dá para desfazer.")) acao(() => funcao("excluir_conta", { pedido: b.dataset.exc }), "Dados excluídos de vez."); });
   document.querySelectorAll("[data-canc]").forEach((b) => b.onclick = () => { if (confirm("Cancelar o pedido de exclusão? A conta continua como está.")) acao(() => funcao("excluir_conta", { pedido: b.dataset.canc, cancelar: true }), "Pedido cancelado."); });
@@ -1634,7 +1644,22 @@ async function tecnicos() {
 
 async function auditoriaEmpresa() {
   if (!pode("auditoria")) throw new Error("Sem permissão. Fale com o suporte SYNCRONAG.");
-  $("#conteudo").innerHTML = `<h1>Auditoria</h1><div id="aud"></div>`;
+  const pedidos = await ler("pedidos_selo", "order=em.desc&limit=5").catch(() => []);
+  const pend = pedidos.filter((p) => p.status === "Pendente");
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Auditoria</h1>
+    <div class="cartao"><b>Precisa da auditoria oficial?</b>
+      <p class="muted">Peça à SYNCRONAG o PDF da auditoria com selo de garantia. Entramos em contato pelo WhatsApp e enviamos o documento na conversa, com o código para qualquer pessoa conferir a autenticidade.</p>
+      ${pend.length ? `<div class="msg ok">${pl(pend.length, "pedido aguardando", "pedidos aguardando")} a SYNCRONAG (${pend.map((p) => dataHora(p.em)).join(", ")}). Em breve entraremos em contato.</div>` : ""}
+      <div class="dois"><label class="campo">WhatsApp para contato (com DDD) *<input id="selZap" inputmode="tel" placeholder="(19) 99999-0000"></label>
+        <label class="campo">Motivo ou período (opcional)<input id="selMot" maxlength="500" placeholder="Ex.: OS nº 0123, março de 2026"></label></div>
+      <button class="btn" id="pedirSelo">Pedir PDF com selo</button>
+      ${pedidos.some((p) => p.status === "Enviado") ? `<p class="muted" style="margin-top:8px">Último enviado: ${dataHora(pedidos.find((p) => p.status === "Enviado").atendido_em)}</p>` : ""}</div>
+    <div id="aud"></div>`;
+  $("#pedirSelo").onclick = () => { const zap = $("#selZap").value.replace(/\D/g, ""), motivo = $("#selMot").value.trim();
+    acao(async () => {
+      if (zap.length < 10) throw new Error("Informe o WhatsApp com DDD.");
+      await criar("pedidos_selo", { empresa: estado.eu.empresa, whatsapp: zap, motivo });
+    }, "Pedido enviado à SYNCRONAG. Vamos chamar você no WhatsApp."); };
   await listaAuditoria($("#aud"), estado.eu.empresa);
 }
 

@@ -41,3 +41,15 @@ fun filtrarAuditoria(lista: List<RegistroAuditoria>, busca: String): List<Regist
         palavras.all { t.contains(it) }
     }
 }
+
+/**
+ * ADM pede à SYNCRONAG a auditoria em PDF com selo. O servidor registra quem pediu,
+ * avisa o suporte e grava na auditoria; o suporte chama no WhatsApp e envia o PDF.
+ */
+fun Servidor.pedirAuditoriaComSelo(s: Sessao, whatsapp: String, motivo: String) {
+    exigePermissao(s, Permissao.AUDITORIA)
+    val zap = whatsapp.filter { it.isDigit() }
+    if (zap.length !in 10..13) throw ErroServidor("Informe o WhatsApp com DDD.")
+    val r = remoto ?: throw ErroServidor("O pedido precisa de internet.")
+    r.gravar("pedidos_selo", JSONArray().put(JSONObject().put("empresa", s.empresa).put("whatsapp", zap).put("motivo", motivo.trim().take(500))))
+}
