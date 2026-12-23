@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         lerIntent(intent)
+        Thread { runCatching { Pdf.limparAntigos(this) } }.start()
         setContent {
             TemaSyncronag {
                 // Abertura: na primeira vez "Criado por BLVCK BLOC" + logo; depois, só a logo (rápida)
@@ -101,7 +102,7 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
             semInternet = !ok
             // Conta bloqueada/excluída no servidor: sai na hora
             if (ok && servidor.sessaoAtual() == null) {
-                withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+                withContext(Dispatchers.IO) { runCatching { servidor.sair(forcar = true) } }
                 sessao = null
                 return@LaunchedEffect
             }
@@ -111,15 +112,18 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     }
     val faixaConexao = if (semInternet) {
         val n = servidor.pendentesDeEnvio()
-        "Sem internet" + if (n > 0) ": $n alteração(ões) aguardando para enviar" else ": mostrando os dados guardados no celular"
+        "Sem internet" + if (n > 0) ": " + plural(n, "alteração aguardando envio", "alterações aguardando envio") else ": mostrando os dados guardados no celular"
     } else null
 
     // Suporte SYNCRONAG: empresas clientes, pedidos de plugins, exclusões e ADMs travados
     if (s.suporte) {
         TelaSuporte(servidor, s) {
             escopo.launch {
-                withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
-                sessao = null
+                val r = withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+                val erro = r.exceptionOrNull()
+                if (erro is ErroServidor && erro !is SemConexao) {
+                    android.widget.Toast.makeText(context, erro.message, android.widget.Toast.LENGTH_LONG).show()
+                } else sessao = null
             }
         }
         return
@@ -171,7 +175,12 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
 
     fun sairDaConta() {
         escopo.launch {
-            withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+            val r = withContext(Dispatchers.IO) { runCatching { servidor.sair() } }
+            val erro = r.exceptionOrNull()
+            if (erro is ErroServidor && erro !is SemConexao) {
+                android.widget.Toast.makeText(context, erro.message, android.widget.Toast.LENGTH_LONG).show()
+                return@launch
+            }
             // Nada do que foi digitado (buscas, formulários) passa para o próximo login
             Tela.entries.forEach { estados.removeState(it.name) }
             sessao = null

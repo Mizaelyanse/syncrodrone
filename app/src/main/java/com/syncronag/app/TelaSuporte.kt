@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material.icons.filled.Lock
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -191,10 +193,10 @@ private fun InicioSuporte(
             FolhaBranca(topo = 16.dp) {
                 aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp)) }
                 TituloComLinhas("Menu")
-                MenuSuporte("Clientes", Icons.Filled.Person, "$clientes empresa(s) ativa(s)") { abrir("clientes") }
+                MenuSuporte("Clientes", Icons.Filled.Person, plural(clientes, "empresa ativa", "empresas ativas")) { abrir("clientes") }
                 MenuSuporte("Nova empresa", Icons.Filled.Add, "Cadastrar cliente e o ADM responsável") { abrir("nova") }
-                MenuSuporte("Plugins", Icons.Filled.Star, if (pedidosPlugin > 0) "$pedidosPlugin pedido(s) aguardando" else "") { abrir("plugins") }
-                MenuSuporte("Pedidos e bloqueios", Icons.Filled.Delete, if (pendencias > 0) "$pendencias aguardando" else "Exclusões de conta e ADMs travados") { abrir("pedidos") }
+                MenuSuporte("Plugins", IconePlugins, if (pedidosPlugin > 0) plural(pedidosPlugin, "pedido aguardando", "pedidos aguardando") else "") { abrir("plugins") }
+                MenuSuporte("Pedidos e bloqueios", Icons.Filled.Lock, if (pendencias > 0) "$pendencias aguardando" else "Exclusões de conta e ADMs travados") { abrir("pedidos") }
                 MenuSuporte(if (ocupado) "Atualizando…" else "Atualizar dados", Icons.Filled.Refresh, "Trazer do servidor o que os clientes fizeram") { if (!ocupado) atualizar() }
                 Spacer(Modifier.height(16.dp))
                 TextButton(onClick = sair, modifier = Modifier.fillMaxWidth()) { Text("Sair da conta", color = MaterialTheme.colorScheme.error) }
@@ -441,7 +443,7 @@ private fun AbaUsuarios(
             text = {
                 Column {
                     Text("Também destrava o acesso. Passe a senha nova à pessoa.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(senha, { senha = it }, label = { Text("Senha nova (mín. 6)") }, singleLine = true,
+                    OutlinedTextField(senha, { senha = it }, label = { Text("Senha nova (mín. 8)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
             },
@@ -467,7 +469,7 @@ private fun AbaUsuarios(
                     }
                     OutlinedTextField(nome, { nome = it }, label = { Text("Nome completo") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     OutlinedTextField(login, { login = it }, label = { Text("Usuário (login)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-                    OutlinedTextField(senha, { senha = it }, label = { Text("Senha inicial (mín. 6)") }, singleLine = true,
+                    OutlinedTextField(senha, { senha = it }, label = { Text("Senha inicial (mín. 8)") }, singleLine = true,
                         visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                     if (papel == Papel.TECNICO) EscolherUnidade(unidades, unidadeId, { unidadeId = it })
                     else {
@@ -516,7 +518,7 @@ private fun AbaAuditoria(servidor: Servidor, sessao: Sessao, codigo: String, ver
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     OutlinedTextField(busca, { busca = it }, label = { Text("Buscar (pessoa, ação, nº da OS)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-    Text("${lista.size} registro(s)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    Text(plural(lista.size, "registro", "registros"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     lista.take(300).forEach { r ->
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Text("${dh.format(r.em)} · ${r.porNome}" + if (r.papel.isNotBlank()) " (${r.papel})" else "", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -558,7 +560,7 @@ private fun NovaEmpresa(ocupado: Boolean, aviso: String?, voltar: () -> Unit, cr
         ).forEach { (r, v, m) -> OutlinedTextField(v, m, label = { Text(r) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
         if (cnpj.filter { it.isDigit() }.length == 14) {
             Text(
-                if (cnpjValido(cnpj)) "✓ ${formatarCnpj(cnpj)}" else "CNPJ inválido",
+                if (cnpjValido(cnpj)) "CNPJ válido: ${formatarCnpj(cnpj)}" else "CNPJ inválido",
                 color = if (cnpjValido(cnpj)) Color(0xFF1B7F3B) else MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -569,7 +571,7 @@ private fun NovaEmpresa(ocupado: Boolean, aviso: String?, voltar: () -> Unit, cr
             Triple("Cargo / setor", cargo) { v: String -> cargo = v },
             Triple("Usuário (login)", login) { v: String -> login = v },
         ).forEach { (r, v, m) -> OutlinedTextField(v, m, label = { Text(r) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) }
-        OutlinedTextField(senha, { senha = it }, label = { Text("Senha inicial (mín. 6)") }, singleLine = true,
+        OutlinedTextField(senha, { senha = it }, label = { Text("Senha inicial (mín. 8)") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
         Titulo("O que o ADM pode fazer")
         CaixasPermissao(marcadas) { marcadas = it }

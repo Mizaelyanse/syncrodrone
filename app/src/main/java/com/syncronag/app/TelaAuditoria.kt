@@ -32,7 +32,7 @@ fun TelaAuditoria(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirO
     ProtegerTela()
     TelaComVoltar("Auditoria", voltar) {
         Text(
-            "Tudo o que é feito no app fica registrado aqui, com data, hora e quem fez. Nada pode ser alterado ou apagado.",
+            "Registro permanente de tudo o que é feito no app.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -49,7 +49,7 @@ fun TelaAuditoria(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirO
             filtrarAuditoria(todos, partes.second.joinToString(" ")).filter { r -> partes.first.all { dh.format(r.em).contains(it) } }
         } else achados
         Text(
-            if (lista.isEmpty()) "Nada encontrado." else "${lista.size} registro(s)" + if (lista.size > MOSTRAR_ATE) " · mostrando os $MOSTRAR_ATE mais recentes" else "",
+            if (lista.isEmpty()) "Nada encontrado." else plural(lista.size, "registro", "registros") + if (lista.size > MOSTRAR_ATE) " · mostrando os $MOSTRAR_ATE mais recentes" else "",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
         )

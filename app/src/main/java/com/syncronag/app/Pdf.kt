@@ -26,7 +26,14 @@ object Pdf {
     fun nomeArquivo(os: OrdemServico) = "OS-%04d.pdf".format(os.numero)
 
     /** Gera em um arquivo temporário (para compartilhar). */
+    /** PDFs já compartilhados (dados de clientes) não ficam no celular: apaga os que têm mais de 10 minutos. */
+    fun limparAntigos(ctx: Context) {
+        val limite = System.currentTimeMillis() - 10 * 60_000
+        File(ctx.cacheDir, "pdf").listFiles()?.filter { it.lastModified() < limite }?.forEach { it.delete() }
+    }
+
     fun gerarArquivo(ctx: Context, os: OrdemServico, empresa: String, codigoEmpresa: String): File {
+        Pdf.limparAntigos(ctx)
         val f = File(File(ctx.cacheDir, "pdf").apply { mkdirs() }, nomeArquivo(os))
         f.outputStream().use { escrever(ctx, os, empresa, it, codigoEmpresa) }
         return f
@@ -114,7 +121,7 @@ object Pdf {
         if (os.versoes.isNotEmpty()) {
             bloco(
                 "Auditoria",
-                "Entrada editada ${os.versoes.size} vez(es); as versões anteriores ficam guardadas no sistema e não podem ser apagadas.",
+                "Entrada editada ${plural(os.versoes.size, "vez", "vezes")}; as versões anteriores ficam guardadas no sistema e não podem ser apagadas.",
             )
         }
 

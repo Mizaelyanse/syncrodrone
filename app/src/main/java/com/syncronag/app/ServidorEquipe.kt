@@ -161,7 +161,7 @@ fun Servidor.verificarSenha(empresa: String, usuarioId: String, senha: String): 
         }
         novo.esperaAte > agora -> "Senha incorreta. Muitas tentativas: aguarde 1 minuto."
         falhas > TENTATIVAS_ANTES_DA_ESPERA ->
-            "Senha incorreta. Mais ${TENTATIVAS_ANTES_DA_ESPERA + TENTATIVAS_DEPOIS_DA_ESPERA - falhas} tentativa(s) antes de travar."
+            "Senha incorreta. " + plural(TENTATIVAS_ANTES_DA_ESPERA + TENTATIVAS_DEPOIS_DA_ESPERA - falhas, "tentativa restante", "tentativas restantes") + " antes de travar."
         else -> "Senha incorreta."
     }
 }
@@ -216,7 +216,7 @@ internal fun Servidor.validaUsuario(lista: List<Usuario>, id: String?, nome: Str
 }
 
 internal fun Servidor.validaSenha(senha: String) {
-    if (senha.length < 6) throw ErroServidor("A senha precisa ter pelo menos 6 caracteres.")
+    if (senha.length < 8) throw ErroServidor("A senha precisa ter pelo menos 8 caracteres.")
 }
 
 internal fun Servidor.salvarUsuarios(empresa: String, lista: List<Usuario>) {

@@ -51,7 +51,7 @@ fun TelaClientes(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirOs
             singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = { aberto = "novo" }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) { Text("+ Novo cliente") }
         val filtrados = filtrarClientesOficina(lista, busca)
-        Text("${filtrados.size} cliente(s)", style = MaterialTheme.typography.bodySmall,
+        Text(plural(filtrados.size, "cliente", "clientes"), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
         if (lista.isEmpty()) Text("Nenhum cliente ainda. Eles também entram sozinhos ao registrar uma OS.")
         filtrados.forEach { c ->
@@ -62,7 +62,7 @@ fun TelaClientes(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, abrirOs
                 Column(Modifier.weight(1f)) {
                     Text(c.nome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        listOf(c.documento, c.telefone, "${c.frota.size} equipamento(s)").filter { it.isNotBlank() }.joinToString(" · "),
+                        listOf(c.documento, c.telefone, plural(c.frota.size, "equipamento", "equipamentos")).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

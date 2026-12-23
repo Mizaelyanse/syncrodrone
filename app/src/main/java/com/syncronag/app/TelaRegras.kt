@@ -49,27 +49,27 @@ fun TelaRegras(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, salvou: (
 
     TelaComVoltar("Regras da oficina", voltar) {
         Text(
-            "Ajuste do jeito que a sua oficina trabalha. Vale para toda a empresa e para os alertas e gráficos.",
+            "Valem para toda a empresa, alertas e gráficos.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Titulo("Prazos")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
-                prazo, { prazo = it.filter(Char::isDigit).take(2) }, label = { Text("Atraso acima de (dias úteis)") },
+                prazo, { prazo = it.filter(Char::isDigit).take(2) }, label = { Text("Atraso (dias úteis)") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
             )
             OutlinedTextField(
-                retorno, { retorno = it.filter(Char::isDigit).take(3) }, label = { Text("Retorno até (dias)") },
+                retorno, { retorno = it.filter(Char::isDigit).take(3) }, label = { Text("Retorno (dias)") },
                 singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
             )
         }
         Text(
-            "Atraso: OS aberta há mais dias úteis que isso. Retorno: equipamento que volta até esses dias depois de sair.",
+            "Atraso: OS aberta além desse prazo. Retorno: equipamento que volta dentro desse prazo.",
             style = MaterialTheme.typography.bodySmall,
         )
 
         Titulo("Categorias de problema")
-        Text("Para cada categoria, o que o técnico deve verificar quando o problema se repete (separe por vírgula).", style = MaterialTheme.typography.bodySmall)
+        Text("O que verificar quando o problema se repete (separe por vírgula).", style = MaterialTheme.typography.bodySmall)
         categorias.forEachIndexed { i, (nome, verificar) ->
             Column(Modifier.padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

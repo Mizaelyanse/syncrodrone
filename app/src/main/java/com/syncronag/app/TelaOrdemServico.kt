@@ -147,7 +147,7 @@ fun TelaOrdemServico(
         return
     }
 
-    val titulo = if (editando == null) "Registrar ordem de serviço" else "Editar OS nº %04d".format(editando.numero)
+    val titulo = if (editando == null) "Registrar OS" else "Editar OS nº %04d".format(editando.numero)
     TelaComVoltar(titulo, voltar) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (editando != null) {
@@ -238,7 +238,7 @@ fun TelaOrdemServico(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(c.nome, fontWeight = FontWeight.SemiBold)
-                            Text(listOf(c.telefone, "${c.frota.size} equipamento(s)").filter { it.isNotBlank() }.joinToString(" · "),
+                            Text(listOf(c.telefone, plural(c.frota.size, "equipamento", "equipamentos")).filter { it.isNotBlank() }.joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text("Escolher", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
@@ -281,7 +281,7 @@ fun TelaOrdemServico(
 
             if (editando == null) {
                 Text(
-                    if (sessao.adm) "Unidade onde o equipamento está:" else "Unidade (a sua; troque se o equipamento estiver em outra):",
+                    "Unidade",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 EscolherUnidade(unidades, unidadeId, { unidadeId = it })

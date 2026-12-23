@@ -27,6 +27,9 @@ class ArmazenamentoNuvem(
     /** Chamado (fora da tela) quando o envio terminou com erro definitivo de uma operação. */
     var aoRecusar: (String) -> Unit = {}
 
+    /** A última tentativa de envio parou porque o login venceu (aí sair é o único jeito de entrar de novo). */
+    @Volatile var sessaoVencida = false
+
     override fun texto(chave: String) = local.texto(chave)
     override fun inteiro(chave: String, padrao: Int) = local.inteiro(chave, padrao)
     override fun conjunto(chave: String) = local.conjunto(chave)
@@ -61,14 +64,19 @@ class ArmazenamentoNuvem(
     fun enviar(): Boolean {
         while (true) {
             val fila = fila()
-            if (fila.length() == 0) return true
+            if (fila.length() == 0) { sessaoVencida = false; return true }
             val op = fila.getJSONObject(0)
             try {
                 executar(op)
             } catch (e: SemConexao) {
                 return false
+            } catch (e: SessaoExpirada) {
+                sessaoVencida = true
+                return false // nada se perde enquanto o app estiver aberto
             } catch (e: ErroServidor) {
                 aoRecusar("${op.optString("tabela")}: ${e.message}")
+                // O celular ficou com algo que o servidor recusou: a próxima sincronização traz tudo de novo
+                local.gravar(K_ULTIMO_COMPLETO to 0)
             }
             fila.remove(0)
             local.gravar(K_FILA to fila.toString())
@@ -79,7 +87,19 @@ class ArmazenamentoNuvem(
         val tabela = op.getString("tabela")
         when (op.getString("tipo")) {
             "insert" -> remoto.gravar(tabela, JSONArray().put(op.getJSONObject("linha")))
-            "patch" -> remoto.atualizar(tabela, op.getString("filtro"), op.getJSONObject("linha"))
+            "patch" -> {
+                val linha = op.getJSONObject("linha")
+                // OS: se outro celular mudou a mesma OS depois da nossa última leitura, junta as duas versões
+                val base = op.optJSONObject("base")
+                if (tabela == "ordens" && base != null && linha.has("dados")) {
+                    val noServidor = remoto.ler("ordens", op.getString("filtro")).optJSONObject(0)?.optJSONObject("dados")
+                    if (noServidor != null) {
+                        val junta = Sincronia.mesclarOs(base, linha.getJSONObject("dados"), noServidor)
+                        linha.put("dados", junta).put("status", junta.optString("status"))
+                    }
+                }
+                remoto.atualizar(tabela, op.getString("filtro"), linha)
+            }
             // Foto/assinatura: sobe uma vez só; se não está neste celular, outro já enviou
             "arquivo" -> {
                 val nome = op.getString("nome")
@@ -112,7 +132,9 @@ class ArmazenamentoNuvem(
             Sincronia.TABELAS.forEach { t ->
                 val guardadas = if (tudo) JSONObject() else JSONObject(local.texto(K_LINHAS + t) ?: "{}")
                 val cursor = if (tudo) null else local.texto(K_CURSOR + t)
-                val filtro = (if (cursor != null) "alterado_em=gte." + java.net.URLEncoder.encode(cursor, "UTF-8") + "&" else "") + "order=alterado_em.asc"
+                // Margem de 10 s: uma gravação que terminou junto com a leitura anterior não fica de fora
+                val desde = cursor?.let { Sincronia.recuar(it) }
+                val filtro = (if (desde != null) "alterado_em=gte." + java.net.URLEncoder.encode(desde, "UTF-8") + "&" else "") + "order=alterado_em.asc"
                 val novas = remoto.ler(t, filtro)
                 var maior = cursor
                 for (i in 0 until novas.length()) {
@@ -150,6 +172,31 @@ internal object Sincronia {
 
     val TABELAS = listOf("empresas", "unidades", "perfis", "ordens", "estoque", "movimentos", "avisos",
         "auditoria", "config", "plugins", "pedidos_plugin", "pedidos_exclusao", "clientes")
+
+    /** Cursor da sincronização alguns segundos para trás (texto inalterado se não for uma data). */
+    fun recuar(cursor: String, segundos: Long = 10): String =
+        runCatching { java.time.OffsetDateTime.parse(cursor).minusSeconds(segundos).toString() }.getOrDefault(cursor)
+
+    /**
+     * Junta duas versões da mesma OS: [base] = como estava quando este celular mudou, [local] = a mudança deste
+     * celular, [servidor] = o que está na nuvem agora (talvez mudado por outro celular).
+     * Campo mudado aqui vale o daqui; campo não mudado aqui fica o do servidor. O andamento (histórico) é a união dos dois.
+     */
+    fun mesclarOs(base: JSONObject, local: JSONObject, servidor: JSONObject): JSONObject {
+        val r = JSONObject(servidor.toString())
+        local.keys().forEach { k ->
+            if (k == "historico") return@forEach
+            val mudouAqui = base.opt(k)?.toString() != local.opt(k)?.toString()
+            if (mudouAqui || !servidor.has(k)) r.put(k, local.opt(k))
+        }
+        fun chave(e: JSONObject) = e.optString("status") + "|" + e.optLong("em") + "|" + e.optString("por")
+        val todos = LinkedHashMap<String, JSONObject>()
+        listOf(servidor.optJSONArray("historico"), local.optJSONArray("historico")).forEach { a ->
+            if (a != null) for (i in 0 until a.length()) a.optJSONObject(i)?.let { todos.putIfAbsent(chave(it), it) }
+        }
+        r.put("historico", JSONArray(todos.values.sortedBy { it.optLong("em") }))
+        return r
+    }
 
     /** Identidade de cada linha (para trocar a versão antiga pela nova). */
     fun chaveDaLinha(t: String, l: JSONObject): String = when (t) {
@@ -199,13 +246,17 @@ internal object Sincronia {
         return when {
             chave.startsWith(K_ORDENS) -> mudadosComEstado(antigo, novo) { it.optInt("numero").toString() }.flatMap { (o, existia) ->
                 val e = emp(K_ORDENS)
+                val anterior = if (existia) JSONArray(antigo ?: "[]").let { a ->
+                    (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("numero") == o.getInt("numero") }
+                } else null
                 // Fotos e assinatura da OS sobem para o cofre de arquivos (uma vez só)
                 val arquivos = (o.optJSONArray("fotos")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()) +
                     listOfNotNull(o.optJSONObject("entrega")?.optString("assinatura")?.takeIf { it.isNotBlank() })
                 listOf(criarOuMudar("ordens", JSONObject().put("empresa", e).put("numero", o.getInt("numero"))
                     .put("status", o.optString("status")).put("unidade", uuidOuNulo(o.optString("unidadeId")))
                     .put("serie", o.optString("serie")).put("cliente", o.optString("cliente")).put("dados", o),
-                    existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))) +
+                    existia, "empresa=eq.$e&numero=eq.${o.getInt("numero")}", listOf("empresa", "numero"))
+                    .apply { if (anterior != null && optString("tipo") == "patch") put("base", anterior) }) +
                     arquivos.map { JSONObject().put("tipo", "arquivo").put("tabela", "fotos").put("empresa", e).put("nome", it) }
             }
             // Clientes e frota: uma linha por cliente (a frota vai junto, no JSON)

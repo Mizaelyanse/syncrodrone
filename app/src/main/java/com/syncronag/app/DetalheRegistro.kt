@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material.icons.filled.MoreVert
+
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -203,7 +205,7 @@ private fun CartaoAcoes(
         // Engrenagem: tudo o que não é do dia a dia
         Box {
             IconButton(onClick = { menu = true }, modifier = Modifier.size(52.dp)) {
-                Icon(Icons.Filled.Settings, contentDescription = "Mais opções da OS", modifier = Modifier.size(30.dp))
+                Icon(Icons.Filled.MoreVert, contentDescription = "Mais opções da OS", modifier = Modifier.size(28.dp))
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 val itens = buildList<Pair<String, () -> Unit>> {
@@ -285,7 +287,7 @@ private fun CartaoAcoes(
             TextButton(onClick = { voltando = true }) { Text(if (sessao.adm) "‹ Voltar etapa" else "‹ Pedir para voltar etapa") }
         } else Spacer(Modifier.width(1.dp))
         if (grupo == GrupoAndamento.Trabalhando) {
-            TextButton(onClick = { escolhendo = GrupoAndamento.Aguardando }) { Text("Pausar (aguardando)") }
+            TextButton(onClick = { escolhendo = GrupoAndamento.Aguardando }) { Text("Pausar") }
         }
     }
     Spacer(Modifier.height(6.dp))
@@ -379,7 +381,8 @@ private fun LinhaEtapas(atual: Int) {
                 }
                 Text(
                     nome,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
                     fontWeight = if (i == atual) FontWeight.Bold else FontWeight.Normal,
                     color = if (i <= atual) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp),

@@ -64,8 +64,7 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         // ---------- Unidades ----------
         Titulo("Unidades")
         Text(
-            "Oficinas da empresa, com o nome que quiser (cidade, \"Oficina 1\"...). " +
-                "Cada técnico trabalha numa unidade e a OS nasce nela.",
+            "Cada técnico trabalha numa unidade.",
             style = MaterialTheme.typography.bodyMedium,
         )
         unidades.forEach { u ->
@@ -76,7 +75,7 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(u.nome, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${lista.count { it.unidadeId == u.id && it.ativo }} técnico(s)",
+                        plural(lista.count { it.unidadeId == u.id && it.ativo }, "técnico", "técnicos"),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -109,8 +108,7 @@ fun TelaEquipe(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         // ---------- Pessoas ----------
         Titulo("Equipe")
         Text(
-            "Cada pessoa entra com o próprio usuário e senha. A mesma senha é a assinatura " +
-                "dela nas OS. Por auditoria ninguém é excluído: quem sair é bloqueado.",
+            "A senha de cada pessoa também é a assinatura dela nas OS.",
             style = MaterialTheme.typography.bodyMedium,
         )
         lista.forEach { u ->

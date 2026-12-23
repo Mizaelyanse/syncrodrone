@@ -6,6 +6,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.Executor
@@ -57,7 +58,10 @@ class ServidorFalso : Remoto {
         rede()
         val desde = filtro.split("&").firstOrNull { it.startsWith("alterado_em=gte.") }
             ?.let { java.net.URLDecoder.decode(it.removePrefix("alterado_em=gte."), "UTF-8") }
-        val r = t(tabela).filter { desde == null || it.optString("alterado_em") >= desde }.map { JSONObject(it.toString()) }
+        // Filtros "coluna=eq.valor" (como o PostgREST)
+        val iguais = filtro.split("&").filter { it.contains("=eq.") }.map { it.substringBefore("=") to it.substringAfter("=eq.") }
+        val r = t(tabela).filter { l -> (desde == null || l.optString("alterado_em") >= desde) && iguais.all { (k, v) -> l.opt(k)?.toString() == v } }
+            .map { JSONObject(it.toString()) }
         leituras += r.size
         return JSONArray(r)
     }
@@ -90,7 +94,8 @@ class NuvemTest {
 
     private fun servidorFalso() = ServidorFalso().apply {
         tabelas["empresas"] = mutableListOf(JSONObject().put("codigo", "oficinaa").put("nome", "Oficina A").put("ativa", true))
-        tabelas["unidades"] = mutableListOf(JSONObject().put("id", u1).put("empresa", "oficinaa").put("nome", "Centro"))
+        tabelas["unidades"] = mutableListOf(JSONObject().put("id", u1).put("empresa", "oficinaa").put("nome", "Centro"),
+            JSONObject().put("id", "00000000-0000-0000-0000-0000000000a2").put("empresa", "oficinaa").put("nome", "Norte"))
         tabelas["perfis"] = mutableListOf(
             JSONObject().put("id", "adm-1").put("empresa", "oficinaa").put("login", "admin").put("nome", "Ana Admin").put("papel", "ADM").put("ativo", true).put("unidade", JSONObject.NULL)
                 .put("permissoes", JSONObject().apply { Permissao.todas.forEach { put(it, true) } }),
@@ -213,5 +218,39 @@ class NuvemTest {
         b.salvarClienteOficina(adm, c.copy(email = "x@y.com"))
         assertTrue(a.atualizarDaNuvem(tec))
         assertEquals("x@y.com", a.clientes(tec).single().email)
+    }
+
+    @Test fun `sair sem internet com alteracao pendente nao apaga nada`() {
+        val f = servidorFalso()
+        val a = celular(f)
+        val tec = a.entrar("Oficina A", "tec", "tec123")
+        val n = a.salvarOrdem(tec, os(tec))
+        f.semInternet = true
+        a.mudarStatus(tec, n, StatusOs.EmDiagnostico, "Abrindo")
+        val e = assertThrows(ErroServidor::class.java) { a.sair() }
+        assertTrue(e.message!!.contains("não"))
+        assertEquals(StatusOs.EmDiagnostico, a.ordens(tec).single().status) // continua no celular
+        f.semInternet = false
+        a.sair() // com internet: envia e sai
+        assertEquals("EmDiagnostico", f.tabelas["ordens"]!!.single().getString("status"))
+    }
+
+    @Test fun `dois celulares na mesma OS - um nao apaga o que o outro fez`() {
+        val f = servidorFalso()
+        val a = celular(f); val b = celular(f)
+        val tec = a.entrar("Oficina A", "tec", "tec123")
+        val n = a.salvarOrdem(tec, os(tec))
+        val adm = b.entrar("Oficina A", "admin", "admin123")
+        // Técnico sem internet muda a etapa; enquanto isso o ADM pede para o técnico voltar... (muda outra coisa)
+        f.semInternet = true
+        a.mudarStatus(tec, n, StatusOs.EmDiagnostico, "Abrindo o motor")
+        f.semInternet = false
+        b.transferirUnidade(adm, n, b.unidades("oficinaa").first { it.id != u1 }.id, "Bancada certa")
+        // O técnico volta a ter internet: as duas mudanças ficam
+        assertTrue(a.atualizarDaNuvem(tec))
+        val final = osDe(f.tabelas["ordens"]!!.single().getJSONObject("dados"))
+        assertEquals(StatusOs.EmDiagnostico, final.status)
+        assertTrue(final.historico.any { it.obs.contains("Abrindo o motor") })
+        assertTrue(final.historico.any { it.obs.contains("Bancada certa") })
     }
 }

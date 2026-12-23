@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material.icons.filled.CheckCircle
+
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,9 +47,12 @@ internal fun OsSalva(os: OrdemServico, sessao: Sessao, voltar: () -> Unit, novaO
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("✓", fontSize = 64.sp, color = Color(0xFF1B7F3B), fontWeight = FontWeight.Bold)
+        androidx.compose.material3.Icon(
+            androidx.compose.material.icons.Icons.Filled.CheckCircle, contentDescription = null,
+            tint = Color(0xFF1B7F3B), modifier = Modifier.size(72.dp).padding(bottom = 8.dp),
+        )
         Text(
-            "OS registrada com sucesso",
+            "OS registrada",
             color = Color(0xFF1B7F3B), fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
         )
         Text(
@@ -90,13 +95,22 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -
     }
     if (cabecalho) Spacer(Modifier.height(12.dp))
     if (os.alertas.isNotEmpty()) {
+        var abertos by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE9E6), contentColor = Color(0xFF5C1A12)),
+            onClick = { abertos = !abertos },
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4E0), contentColor = Color(0xFF5A3A00)),
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (os.retorno) "Retorno à oficina" else "Alertas do sistema", fontWeight = FontWeight.Bold)
-                os.alertas.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (if (os.retorno) "Retorno à oficina" else "Alerta do sistema") +
+                            if (os.alertas.size > 1) " · ${os.alertas.size} alertas" else "",
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                    )
+                    Text(if (abertos) "Fechar" else "Ver", style = MaterialTheme.typography.labelLarge, color = Color(0xFF8A5F00))
+                }
+                if (abertos) os.alertas.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
         }
     }
@@ -139,7 +153,7 @@ fun DetalheOs(os: OrdemServico, cabecalho: Boolean = true, verCpfCompleto: (() -
         Item("Mão de obra", formatarHoras(f.minutosMaoDeObra))
         Item("Teste de funcionamento", (if (f.testeVoo) "Sim" else "Não") + if (f.testeVooObs.isNotBlank()) " — ${f.testeVooObs}" else "")
         if (f.checklist.isNotEmpty()) {
-            Item("Checklist da preventiva", f.checklist.joinToString("\n") { (if (it.ok) "✓ " else "✗ ") + it.nome })
+            Item("Checklist da preventiva", f.checklist.joinToString("\n") { (if (it.ok) "OK · " else "Problema · ") + it.nome })
         }
         if (f.pecasExtras.isNotEmpty()) {
             Item("Peças adicionais", f.pecasExtras.joinToString("\n") { "${it.quantidade}× ${it.nome}" })

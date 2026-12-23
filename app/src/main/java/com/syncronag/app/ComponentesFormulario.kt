@@ -200,7 +200,7 @@ fun CampoMecanico(texto: String, mudar: (String) -> Unit, pessoas: List<Usuario>
             singleLine = true,
             isError = texto.isNotBlank() && !valido,
             supportingText = {
-                Text(if (valido) "Técnico cadastrado ✓" else "Escolha um nome da lista")
+                Text(if (valido) "Técnico cadastrado" else "Escolha um nome da lista")
             },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = aberto) },
             modifier = Modifier

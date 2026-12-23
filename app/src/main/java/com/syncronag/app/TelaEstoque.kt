@@ -88,11 +88,11 @@ fun TelaEstoque(servidor: Servidor, sessao: Sessao, voltar: () -> Unit) {
         )
         val baixos = daUnidade.count { it.quantidade <= it.minimo }
         if (baixos > 0) {
-            Text("$baixos peça(s) no mínimo ou abaixo", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+            Text(plural(baixos, "peça no mínimo ou abaixo", "peças no mínimo ou abaixo"), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
         }
         if (daUnidade.isEmpty()) {
             Text(
-                "Estoque vazio. Cadastre as peças abaixo: com o plugin ativo, a OS só aceita peças do estoque.",
+                "Estoque vazio. A OS só aceita peças cadastradas aqui.",
                 Modifier.padding(top = 8.dp),
             )
         }

@@ -56,8 +56,20 @@ object Notificacoes {
                 .setContentIntent(pi)
                 .setAutoCancel(true)
                 .setGroup("os_$empresa")
+                // Tela bloqueada: sem cliente nem equipamento à mostra
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(
+                    NotificationCompat.Builder(ctx, CANAL)
+                        .setSmallIcon(R.drawable.ic_logo_desenho)
+                        .setColor(0xFF1877F2.toInt())
+                        .setContentTitle("SYNCRONAG")
+                        .setContentText("Novo aviso da oficina")
+                        .build(),
+                )
                 .build()
-            runCatching { nm.notify(a.id.hashCode(), n) }
+            if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED ||
+                Build.VERSION.SDK_INT < 33
+            ) runCatching { nm.notify(a.id.hashCode(), n) }
         }
     }
 }

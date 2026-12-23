@@ -27,8 +27,21 @@ fun Servidor.transferirUnidade(s: Sessao, numero: Int, unidadeId: String, obs: S
 }
 
 fun Servidor.ordens(s: Sessao): List<OrdemServico> {
-    val arr = JSONArray((dados.texto(K_ORDENS + s.empresa) ?: "[]"))
-    return (0 until arr.length()).map { osDe(arr.getJSONObject(it)) }.sortedByDescending { it.numero }
+    val bruto = dados.texto(K_ORDENS + s.empresa) ?: "[]"
+    // As telas pedem a lista várias vezes: só decodifica de novo quando o texto guardado mudar
+    synchronized(CacheOrdens) {
+        if (CacheOrdens.dono === this && CacheOrdens.bruto === bruto) return CacheOrdens.lista
+    }
+    val arr = JSONArray(bruto)
+    val lista = (0 until arr.length()).map { osDe(arr.getJSONObject(it)) }.sortedByDescending { it.numero }
+    synchronized(CacheOrdens) { CacheOrdens.dono = this; CacheOrdens.bruto = bruto; CacheOrdens.lista = lista }
+    return lista
+}
+
+private object CacheOrdens {
+    var dono: Servidor? = null
+    var bruto: String? = null
+    var lista: List<OrdemServico> = emptyList()
 }
 
 /** Salva a OS com o próximo número da empresa e devolve esse número. */
@@ -57,7 +70,7 @@ fun Servidor.salvarOrdem(s: Sessao, os: OrdemServico): Int {
     avisar(s, numero, "Nova OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} (${unidade.nome}). Registrada por ${s.nome}.", CategoriaAviso.NOVA_OS)
     // Alertas de reincidência vão para o ADM mesmo quando ele registrou
     alertas.filter { it.avisarAdm }.forEach {
-        novoAviso(s.empresa, numero, "⚠ ${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}", CategoriaAviso.RETORNO)
+        novoAviso(s.empresa, numero, "${it.titulo} · OS nº %04d".format(numero), "${os.cliente} — ${os.aeronave} série ${os.serie}: ${it.texto}", CategoriaAviso.RETORNO)
     }
     auditar(s, "Registrou a OS (${os.cliente} — ${os.aeronave}, ${unidade.nome})", numero)
     cadastrarDaOs(s, nova) // plugin Clientes e frota: cliente/equipamento novos entram no cadastro

@@ -285,6 +285,9 @@ data class Aviso(
 /** Erro com mensagem pronta para mostrar na tela. */
 open class ErroServidor(mensagem: String) : Exception(mensagem)
 
+/** Plural certo: plural(1, "técnico", "técnicos") = "1 técnico"; plural(3, …) = "3 técnicos". */
+fun plural(n: Int, um: String, varios: String) = "$n ${if (n == 1) um else varios}"
+
 /** "Oficina São João" -> "oficinasaojoao": o mesmo jeito de digitar sempre acha a empresa. */
 fun normalizar(texto: String): String =
     Normalizer.normalize(texto.trim().lowercase(), Normalizer.Form.NFD)

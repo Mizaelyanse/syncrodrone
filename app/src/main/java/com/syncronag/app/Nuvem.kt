@@ -36,6 +36,9 @@ interface Remoto {
 /** Sem internet ou servidor fora do ar (diferente de "o servidor recusou"). */
 class SemConexao(msg: String) : ErroServidor(msg)
 
+/** Login vencido/encerrado: a fila de envio fica guardada até a pessoa entrar de novo. */
+class SessaoExpirada(msg: String = "Sessão encerrada. Entre de novo.") : ErroServidor(msg)
+
 object ConfigNuvem {
     const val URL = "https://yjfevmsyyynwodtalkfg.supabase.co"
     // Chave pública: feita para ir dentro do app. A segurança vem das regras do banco (RLS).
@@ -156,8 +159,10 @@ class NuvemSupabase(context: Context) : Remoto {
     private fun tokenValido(): String {
         val r = renovacao ?: throw ErroServidor("Sessão encerrada. Entre de novo.")
         if (acesso == null || System.currentTimeMillis() > expiraEm - 60_000) {
-            val novo = JSONObject(bruto("POST", "/auth/v1/token?grant_type=refresh_token",
-                JSONObject().put("refresh_token", r).toString(), emptyMap(), null))
+            val novo = try {
+                JSONObject(bruto("POST", "/auth/v1/token?grant_type=refresh_token",
+                    JSONObject().put("refresh_token", r).toString(), emptyMap(), null))
+            } catch (e: SemConexao) { throw e } catch (e: ErroServidor) { throw SessaoExpirada() }
             guardarSessao(novo)
         }
         return acesso!!
@@ -191,6 +196,7 @@ class NuvemSupabase(context: Context) : Remoto {
         try {
             val codigo = c.responseCode
             val resposta = (if (codigo < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+            if (codigo == 401 && token != null) throw SessaoExpirada()
             if (codigo >= 400) throw ErroServidor(mensagemDeErro(codigo, resposta))
             return resposta
         } catch (e: IOException) {

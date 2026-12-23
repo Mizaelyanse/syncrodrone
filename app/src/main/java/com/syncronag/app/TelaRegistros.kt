@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material3.SegmentedButton
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -204,13 +206,18 @@ fun TelaRegistros(
     ) {
         // ---------- Abas ----------
         if (pastaAno == null || aba != "registros") {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                FilterChip(selected = aba == "andamento", onClick = { aba = "andamento" }, label = { Text("Andamento (${abertas.size})") })
-                FilterChip(selected = aba == "registros", onClick = { aba = "registros" }, label = { Text("Registros (${encerradas.size})") })
-                FilterChip(selected = aba == "aeronaves", onClick = { aba = "aeronaves" }, label = { Text("Equipamentos") })
+            // Três abas de largura igual (nada cortado na lateral)
+            val abas = listOf("andamento" to "Abertas ${abertas.size}", "registros" to "Entregues ${encerradas.size}", "aeronaves" to "Frota")
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                abas.forEachIndexed { i, (id, rotulo) ->
+                    SegmentedButton(
+                        selected = aba == id,
+                        onClick = { aba = id },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, abas.size),
+                        icon = {},
+                        label = { Text(rotulo, maxLines = 1) },
+                    )
+                }
             }
         }
 
@@ -300,7 +307,7 @@ fun TelaRegistros(
                 when {
                     // Buscando/filtrando: resultado direto, sem pastas
                     filtrando -> {
-                        Text("${lista.size} resultado(s)", style = MaterialTheme.typography.bodySmall)
+                        Text(plural(lista.size, "resultado", "resultados"), style = MaterialTheme.typography.bodySmall)
                         lista.forEach { o -> CartaoOs(o) { aberta = o.numero; aviso = null } }
                     }
                     // Dentro do mês: as OS

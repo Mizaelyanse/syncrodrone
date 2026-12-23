@@ -27,10 +27,10 @@ class ServidorTest {
 
     @Test fun `so o ADM cadastra tecnico e ele precisa de unidade`() {
         val c = Cenario()
-        assertThrows(ErroServidor::class.java) { c.servidor.criarTecnico(c.tec, "Novo Tecnico", "novo", "123456", "u1") }
-        assertThrows(ErroServidor::class.java) { c.servidor.criarTecnico(c.adm, "Novo Tecnico", "novo", "123456", "") }
-        c.servidor.criarTecnico(c.adm, "Novo Tecnico", "novo", "123456", "u2")
-        assertEquals("u2", c.servidor.entrar("Oficina A", "novo", "123456").unidadeId)
+        assertThrows(ErroServidor::class.java) { c.servidor.criarTecnico(c.tec, "Novo Tecnico", "novo", "12345678", "u1") }
+        assertThrows(ErroServidor::class.java) { c.servidor.criarTecnico(c.adm, "Novo Tecnico", "novo", "12345678", "") }
+        c.servidor.criarTecnico(c.adm, "Novo Tecnico", "novo", "12345678", "u2")
+        assertEquals("u2", c.servidor.entrar("Oficina A", "novo", "12345678").unidadeId)
     }
 
     @Test fun `OS sem plugin nasce Recebido, numerada e na unidade escolhida`() {
@@ -278,11 +278,11 @@ class SenhaTest {
     @Test fun `trocar a propria senha exige a atual`() {
         val c = Cenario()
         val s = c.tec
-        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "errada", "nova123", "nova123") }
-        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "tec123", "nova123", "outra12") }
-        c.servidor.trocarMinhaSenha(s, "tec123", "nova123", "nova123")
+        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "errada", "nova12345", "nova12345") }
+        assertThrows(ErroServidor::class.java) { c.servidor.trocarMinhaSenha(s, "tec123", "nova12345", "outra1234") }
+        c.servidor.trocarMinhaSenha(s, "tec123", "nova12345", "nova12345")
         assertThrows(ErroServidor::class.java) { c.servidor.entrar("Oficina A", "tec", "tec123") }
-        assertEquals(Papel.TECNICO, c.servidor.entrar("Oficina A", "tec", "nova123").papel)
+        assertEquals(Papel.TECNICO, c.servidor.entrar("Oficina A", "tec", "nova12345").papel)
     }
 }
 

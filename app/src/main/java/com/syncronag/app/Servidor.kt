@@ -86,7 +86,16 @@ fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: Strin
     return sessaoDe(empresa, u).also { auditar(it, "Entrou no app") }
 }
 
-fun Servidor.sair() {
+fun Servidor.sair(forcar: Boolean = false) {
+    if (remoto != null && !forcar) {
+        // Alterações feitas sem internet ainda na fila: sair agora apagaria tudo
+        runCatching { nuvem?.enviar() }
+        val n = nuvem?.pendentes() ?: 0
+        if (n > 0 && nuvem?.sessaoVencida != true) throw ErroServidor(
+            (if (n == 1) "1 alteração ainda não foi enviada" else "$n alterações ainda não foram enviadas") +
+                ". Conecte-se à internet antes de sair para não perder nada.",
+        )
+    }
     sessaoAtual()?.let { auditar(it, "Saiu do app") }
     dados.gravar(S_EMPRESA to null, S_USUARIO to null)
     remoto?.let {

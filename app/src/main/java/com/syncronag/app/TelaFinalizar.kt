@@ -318,7 +318,7 @@ fun TelaEntregar(
                     .padding(12.dp),
             )
             Text(
-                "Entregue o celular a ${retiradoPor.trim().ifBlank { "quem está retirando" }} para assinar no quadro abaixo:",
+                "Assinatura de quem está retirando:",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Box(
@@ -418,7 +418,7 @@ private fun CampoCpf(rotulo: String, valor: String, mudar: (String) -> Unit) {
                 when {
                     n.isEmpty() -> "só números"
                     n.length < 11 -> "${n.length}/11 dígitos"
-                    cpfValido(n) -> "✓ ${formatarCpf(n)}"
+                    cpfValido(n) -> "CPF válido: ${formatarCpf(n)}"
                     else -> "CPF inválido"
                 },
             )

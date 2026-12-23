@@ -104,9 +104,9 @@ internal fun ConteudoAndamento(abertas: List<OrdemServico>, abrir: (Int) -> Unit
             Box(Modifier.width(5.dp).fillMaxHeight().background(g.pasta))
             Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp).weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("OS %04d".format(o.numero), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("OS nº %04d".format(o.numero), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Text(
-                        (if (uteis == 0) "entrou hoje" else "há $uteis dia(s) útil(eis)") + if (atrasada) " · atrasada" else "",
+                        (if (uteis == 0) "entrou hoje" else "há ${plural(uteis, "dia útil", "dias úteis")}") + if (atrasada) " · atrasada" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (atrasada) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (atrasada) FontWeight.Bold else FontWeight.Normal,
@@ -311,7 +311,7 @@ internal fun ListaAeronaves(lista: List<OrdemServico>, abrir: (String) -> Unit) 
         .groupBy { normalizar(it.serie) }
         .values
         .sortedByDescending { l -> l.maxOf { it.data } }
-    Text("${grupos.size} equipamento(s)", style = MaterialTheme.typography.bodySmall)
+    Text(plural(grupos.size, "equipamento", "equipamentos"), style = MaterialTheme.typography.bodySmall)
     grupos.forEach { l ->
         val ultima = l.maxBy { it.data }
         val aberta = l.firstOrNull { it.status.aberta }
@@ -324,7 +324,7 @@ internal fun ListaAeronaves(lista: List<OrdemServico>, abrir: (String) -> Unit) 
                 Text(l.map { it.cliente }.distinct().joinToString(", "), style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "${l.size} OS · última entrada ${formatarData(ultima.data)}" +
-                        (l.count { it.retorno }.takeIf { it > 0 }?.let { " · $it retorno(s)" } ?: ""),
+                        (l.count { it.retorno }.takeIf { it > 0 }?.let { " · " + plural(it, "retorno", "retornos") } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

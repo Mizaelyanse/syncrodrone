@@ -65,7 +65,7 @@ object Inteligencia {
             if (dias in 0..regras.retornoDias) {
                 alertas += Alerta(
                     "Retorno",
-                    "este equipamento saiu há $dias dia(s) (OS nº %04d, ${ant.categoria.ifBlank { ant.tipo.rotulo }}). Possível garantia ou retrabalho."
+                    "este equipamento saiu há ${plural(dias, "dia", "dias")} (OS nº %04d, ${ant.categoria.ifBlank { ant.tipo.rotulo }}). Possível garantia ou retrabalho."
                         .format(ant.numero),
                     avisarAdm = true,
                 )
@@ -78,7 +78,7 @@ object Inteligencia {
             if (repetidas.isNotEmpty()) {
                 alertas += Alerta(
                     "Mesmo problema",
-                    "\"$categoria\" já apareceu ${repetidas.size} vez(es) neste equipamento (OS nº " +
+                    "\"$categoria\" já apareceu ${plural(repetidas.size, "vez", "vezes")} neste equipamento (OS nº " +
                         repetidas.joinToString(", ") { "%04d".format(it.numero) } + "). Pode ser outra a causa.",
                     regras.categorias[categoria] ?: CATEGORIAS[categoria] ?: emptyList(),
                     avisarAdm = true,

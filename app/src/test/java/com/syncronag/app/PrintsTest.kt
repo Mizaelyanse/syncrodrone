@@ -70,7 +70,12 @@ class PrintsTest {
     }
 
     private fun clica(texto: String, parcial: Boolean = false) {
+        // Relógio automático durante o toque (as versões novas do Compose esperam o gesto terminar)
+        tela.mainClock.autoAdvance = true
         tela.onAllNodesWithText(texto, substring = parcial)[0].apply { runCatching { performScrollTo() } }.performClick()
+        runCatching { tela.waitForIdle() }
+        tela.mainClock.autoAdvance = false
+        repeat(5) { tela.mainClock.advanceTimeByFrame() }
         tela.mainClock.advanceTimeBy(800)
     }
 
@@ -184,8 +189,91 @@ class PrintsTest {
 
     @Test fun p19_os_com_cliente() {
         clientesDemo(); tecnico(); abrir(); clica("Registrar OS")
-        tela.onNodeWithText("Cliente (digite para buscar no cadastro)").performTextInput("Coop")
+        tela.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[1].performTextInput("Coop")
+        repeat(20) { tela.mainClock.advanceTimeByFrame() }
         tela.mainClock.advanceTimeBy(800)
         clica("Escolher"); print("19_os_escolher_cliente")
+    }
+
+    // ---------- Auditoria visual: telas inteiras (altura grande) ----------
+    private fun ligarPlugins(vararg ids: String) {
+        val sup = servidor.entrar("SYNCRONAG", "suporte", "syncro123")
+        ids.forEach { servidor.definirPluginCliente(sup, emp, it, true) }
+    }
+    private fun volta() { tela.activity.onBackPressedDispatcher.onBackPressed(); tela.mainClock.advanceTimeBy(800) }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v01_login() { tela.setContent { TemaSyncronag { App() } }; tela.waitForIdle(); tela.mainClock.autoAdvance = false; print("v01_login") }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v02_inicio_tecnico() { ligarPlugins("estoque", "clientes"); tecnico(); abrir(); print("v02_inicio_tecnico") }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v03_inicio_adm_todos() { ligarPlugins("estoque", "clientes", "acompanhamento", "fotos"); adm(); abrir(); clica("Mais opções"); print("v03_inicio_adm_plugins") }
+
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
+    @Test fun v04_registrar() { ligarPlugins("fotos"); tecnico(); abrir(); clica("Registrar OS"); print("v04_registrar_os") }
+
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
+    @Test fun v05_os_pronta_e_entregue() {
+        val s = adm()
+        val pronta = servidor.ordens(s).first { it.status == StatusOs.Pronto }
+        abrir(pronta.numero); print("v05_os_pronta")
+    }
+
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
+    @Test fun v07_finalizar() {
+        val n = osNaEtapa(StatusOs.EmManutencao); tecnico(); abrir(n)
+        clica("Avançar:", parcial = true); clica("Sim, avançar"); print("v07_finalizar")
+    }
+
+    @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
+    @Test fun v08_entregar() {
+        val s = adm(); val pronta = servidor.ordens(s).first { it.status == StatusOs.Pronto }
+        abrir(pronta.numero); clica("Avançar:", parcial = true); clica("Sim, avançar"); print("v08_entregar")
+    }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v09_registros() { adm(); abrir(); clica("Registros"); print("v09_registros") }
+
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    @Test fun v10_config() { adm(); abrir(); clica("Mais opções"); clica("Configurações"); print("v10_configuracoes") }
+
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    @Test fun v11_equipe_regras() {
+        adm(); abrir(); clica("Mais opções"); clica("Configurações"); clica("Técnicos e unidades"); print("v11_equipe")
+
+    }
+
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    @Test fun v12_regras() { adm(); abrir(); clica("Mais opções"); clica("Configurações"); clica("Regras da oficina"); print("v12_regras") }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v13_plugins() { adm(); abrir(); clica("Plugins"); print("v13_plugins") }
+
+    @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
+    @Test fun v14_estoque_financeiro() {
+        ligarPlugins("estoque"); adm(); abrir(); clica("Financeiro"); print("v15_financeiro")
+    }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v16_auditoria() { adm(); abrir(); clica("Mais opções"); clica("Auditoria"); print("v16_auditoria") }
+
+    @Config(qualifiers = "w411dp-h1800dp-night-xxhdpi")
+    @Test fun v17_escuro() { adm(); abrir(); print("v17_inicio_escuro") }
+
+    @Config(qualifiers = "w411dp-h1800dp-night-xxhdpi")
+    @Test fun v18_escuro_os() { val n = osNaEtapa(StatusOs.EmManutencao); adm(); abrir(n); print("v18_os_escuro") }
+
+    @Config(qualifiers = "w411dp-h2200dp-night-xxhdpi")
+    @Test fun v19_escuro_graficos() { adm(); abrir(); clica("Gráficos"); print("v19_graficos_escuro") }
+
+    @Config(qualifiers = "w320dp-h1400dp-xhdpi")
+    @Test fun v20_tela_pequena() { val n = osNaEtapa(StatusOs.EmManutencao); tecnico(); abrir(n); print("v20_os_tela_pequena") }
+
+    @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
+    @Test fun v21_suporte_ficha() {
+        servidor.entrar("SYNCRONAG", "suporte", "syncro123"); abrir(); clica("Clientes", parcial = true); clica("Oficina Demo")
+        clica("Usuários"); print("v21_suporte_usuarios"); clica("Plugins"); print("v22_suporte_plugins")
     }
 }

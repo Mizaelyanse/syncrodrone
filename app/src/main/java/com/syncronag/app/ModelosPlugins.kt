@@ -11,30 +11,10 @@ enum class StatusPlugin(val rotulo: String) {
 data class Plugin(val id: String, val nome: String, val descricao: String, val pronto: Boolean)
 
 val PLUGINS = listOf(
-    Plugin(
-        "estoque", "Estoque e Financeiro",
-        "Estoque de peças por unidade com custo e preço, baixa automática pela OS, orçamento que se monta sozinho " +
-            "(a OS só vai para manutenção depois que o cliente aprova), cobrança, pagamentos e a aba Financeiro. " +
-            "Com o plugin ativo, as peças da OS só podem ser escolhidas do estoque, que precisa ser abastecido.",
-        pronto = true,
-    ),
-    Plugin(
-        "acompanhamento", "Acompanhamento do cliente",
-        "Link exclusivo de cada OS enviado por WhatsApp: o cliente acompanha as etapas pelo celular, sem senha e sem instalar nada.",
-        pronto = true,
-    ),
-    Plugin(
-        "clientes", "Clientes e frota",
-        "Cadastro de clientes (CPF/CNPJ, contatos, endereço) com a frota de cada um. Na OS, escolha o cliente e o " +
-            "equipamento numa lista; quem entra pela primeira vez já fica cadastrado. Ficha com o histórico de OS.",
-        pronto = true,
-    ),
-    Plugin(
-        "fotos", "Fotos na OS",
-        "Fotos do equipamento na entrada (obrigatória ao menos uma), guardadas na nuvem da empresa e no PDF. " +
-            "Protege a oficina: mostra como o equipamento chegou.",
-        pronto = true,
-    ),
+    Plugin("estoque", "Estoque e Financeiro", "Peças por unidade com baixa automática pela OS, orçamento, cobrança e pagamentos.", pronto = true),
+    Plugin("acompanhamento", "Acompanhamento do cliente", "Link da OS por WhatsApp: o cliente acompanha as etapas sem senha.", pronto = true),
+    Plugin("clientes", "Clientes e frota", "Cadastro de clientes e equipamentos; a OS se preenche a partir dele.", pronto = true),
+    Plugin("fotos", "Fotos na OS", "Fotos do equipamento na entrada, guardadas na nuvem e no PDF.", pronto = true),
 )
 
 const val PLUGIN_CLIENTES = "clientes"

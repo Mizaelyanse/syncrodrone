@@ -42,8 +42,7 @@ fun TelaPlugins(servidor: Servidor, sessao: Sessao, voltar: () -> Unit, mudou: (
     var aviso by remember { mutableStateOf<String?>(null) }
     TelaComVoltar("Plugins", voltar) {
         Text(
-            "Recursos extras que a SYNCRONAG libera para a sua empresa. Toque em \"Tenho interesse\": " +
-                "o pedido chega para nós e, aprovado, o menu do plugin aparece no app.",
+            "Recursos extras liberados pela SYNCRONAG.",
             style = MaterialTheme.typography.bodyMedium,
         )
         aviso?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }

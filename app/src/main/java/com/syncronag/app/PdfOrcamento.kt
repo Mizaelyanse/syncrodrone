@@ -27,6 +27,7 @@ object PdfOrcamento {
     fun nomeArquivo(os: OrdemServico) = "Orcamento-OS-%04d.pdf".format(os.numero)
 
     fun gerarArquivo(ctx: Context, os: OrdemServico, empresa: String, codigo: String, itens: List<ItemValor>, valorHora: Double): File {
+        Pdf.limparAntigos(ctx)
         val f = File(File(ctx.cacheDir, "pdf").apply { mkdirs() }, nomeArquivo(os))
         f.outputStream().use { escrever(ctx, os, empresa, codigo, itens, valorHora, it) }
         return f

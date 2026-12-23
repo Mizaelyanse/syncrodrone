@@ -78,6 +78,22 @@ internal val IconeGrafico: ImageVector by lazy {
     }.build()
 }
 
+private fun iconeDe(nome: String, caminho: String): ImageVector =
+    ImageVector.Builder(nome, 24.dp, 24.dp, 24f, 24f).apply {
+        addPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(caminho).toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(Color.Black))
+    }.build()
+
+/** Estoque: caixa de peças. */
+internal val IconeEstoque: ImageVector by lazy {
+    iconeDe("estoque", "M20,2H4C3,2 2,2.9 2,4v3.01c0,0.72 0.43,1.34 1,1.69V20c0,1.1 1.1,2 2,2h14c0.9,0 2,-0.9 2,-2V8.7c0.57,-0.35 1,-0.97 1,-1.69V4C22,2.9 21,2 20,2zM15,14H9v-2h6V14zM20,7H4V4h16V7z")
+}
+
+/** Plugins: peça de encaixe. */
+internal val IconePlugins: ImageVector by lazy {
+    iconeDe("plugins", "M20.5,11H19V7c0,-1.1 -0.9,-2 -2,-2h-4V3.5C13,2.12 11.88,1 10.5,1S8,2.12 8,3.5V5H4c-1.1,0 -1.99,0.9 -1.99,2v3.8H3.5c1.49,0 2.7,1.21 2.7,2.7s-1.21,2.7 -2.7,2.7H2V20c0,1.1 0.9,2 2,2h3.8v-1.5c0,-1.49 1.21,-2.7 2.7,-2.7 1.49,0 2.7,1.21 2.7,2.7V22H17c1.1,0 2,-0.9 2,-2v-4h1.5c1.38,0 2.5,-1.12 2.5,-2.5S21.88,11 20.5,11z")
+}
+
 /** Ícone de cifrão/moeda (desenhado aqui). */
 internal val IconeFinanceiro: ImageVector by lazy {
     ImageVector.Builder("financeiro", 24.dp, 24.dp, 24f, 24f).apply {
@@ -160,18 +176,12 @@ fun TelaConfiguracoes(
             Column(Modifier.weight(1f)) {
                 Text(sessao.empresaNome, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Logo usada no app e nos PDFs. Cadastrada pelo suporte SYNCRONAG.",
+                    "Logo usada no app e nos PDFs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
         }
-        if (sessao.adm) {
-            OutlinedButton(
-                onClick = { escolherLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            ) { Text("Trocar logo (modo de teste)") }
-            avisoLogo?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp)) }
-        }
+        // Trocar a logo: pelo suporte SYNCRONAG (a logo na nuvem vale para todos os celulares da empresa)
         if (sessao.pode(Permissao.TECNICOS)) {
             Card(
                 onClick = abrirEquipe,
@@ -209,7 +219,7 @@ fun TelaConfiguracoes(
             val ctxN = LocalContext.current
             Text("Notificações neste celular", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 8.dp))
-            Text("Os desligados continuam aparecendo na tela de Avisos, só não apitam.",
+            Text("Desligados não apitam, mas continuam em Avisos.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             CategoriaAviso.entries.forEach { c ->
                 var ligado by remember { mutableStateOf(PreferenciasAviso.ativo(ctxN, c)) }
@@ -222,7 +232,6 @@ fun TelaConfiguracoes(
         }
         Linha("Usuário", sessao.login)
         Linha("Perfil", sessao.papel.rotulo)
-        Linha("Servidor", "Modo de teste (só neste celular)")
         val ctx = LocalContext.current
         val versao = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "-"
         Linha("Versão", versao)

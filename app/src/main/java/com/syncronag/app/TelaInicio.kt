@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -175,7 +177,31 @@ internal fun CaixaMenu(a: Atalho, modifier: Modifier, abrir: () -> Unit) {
                     Text(a.detalhe, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Text("›", fontSize = 28.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Atalho secundário (meia largura): ícone em cima, nome embaixo. */
+@Composable
+internal fun CaixaMenuCompacta(a: Atalho, modifier: Modifier, abrir: () -> Unit) {
+    Surface(
+        onClick = abrir,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.heightIn(min = 104.dp),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Box(
+                Modifier.size(40.dp).background(AzulMarca.copy(alpha = 0.10f), RoundedCornerShape(11.dp)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(a.icone, contentDescription = null, tint = AzulMarca, modifier = Modifier.size(24.dp)) }
+            Spacer(Modifier.height(10.dp))
+            Text(a.titulo, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (a.detalhe.isNotBlank()) {
+                Text(a.detalhe, style = MaterialTheme.typography.bodySmall, color = AzulMarca, maxLines = 1)
+            }
         }
     }
 }
@@ -202,13 +228,13 @@ fun TelaInicio(
         add(Atalho(Tela.Andamento, "OS em andamento", Icons.Filled.Build, if (abertas.isEmpty()) "" else "${abertas.size} na oficina · $prontas prontas"))
         // Gráficos à esquerda e Registros à direita: "Registros" não fica embaixo de "Registrar OS"
         if (sessao.pode(Permissao.GRAFICOS)) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
-        if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart)) // técnico: Estoque | Registros
+        if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque)) // técnico: Estoque | Registros
         add(Atalho(Tela.Registros, "Registros", Icons.AutoMirrored.Filled.List))
         if (clientesAtivo) add(Atalho(Tela.Clientes, "Clientes e frota", Icons.Filled.Person))
         if (sessao.pode(Permissao.FINANCEIRO) && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
-        if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", Icons.Filled.ShoppingCart))
-        if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) "$avisosNovos novo(s)" else ""))
-        if (sessao.pode(Permissao.PLUGINS)) add(Atalho(Tela.Plugins, "Plugins", Icons.Filled.Star))
+        if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque))
+        if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) plural(avisosNovos, "novo", "novos") else ""))
+        if (sessao.pode(Permissao.PLUGINS)) add(Atalho(Tela.Plugins, "Plugins", IconePlugins))
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -223,16 +249,17 @@ fun TelaInicio(
                         Color(0xFFFFF0D9), Color(0xFF3D2600),
                     ) { abrir(Tela.Registros) }
                 }
-                if (sessao.adm && avisosNovos > 0) {
-                    Faixa(if (avisosNovos == 1) "1 aviso novo" else "$avisosNovos avisos novos", AzulMarca.copy(alpha = 0.12f), AzulMarca) {
-                        abrir(Tela.Avisos)
-                    }
-                }
 
                 TituloComLinhas("Menu")
-                // Um menu por linha, de ponta a ponta (alvo grande, fácil de tocar)
-                atalhos.forEach { a ->
+                // Os dois do dia a dia de ponta a ponta; o resto em duas colunas
+                atalhos.take(2).forEach { a ->
                     CaixaMenu(a, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { abrir(a.tela) }
+                }
+                atalhos.drop(2).chunked(2).forEach { par ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        par.forEach { a -> CaixaMenuCompacta(a, Modifier.weight(1f)) { abrir(a.tela) } }
+                        if (par.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
 
                 // Mais opções (como no modelo): configurações do usuário e auditoria (ADM)
@@ -247,11 +274,11 @@ fun TelaInicio(
                 if (maisOpcoes) {
                     OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
                     if (sessao.pode(Permissao.AUDITORIA)) OpcaoLista("Auditoria") { abrir(Tela.Auditoria) }
+                    OpcaoLista("Política de privacidade") { vendoPolitica = true }
                 }
-                Spacer(Modifier.height(72.dp)) // espaço para o cadeado não cobrir nada
+                Spacer(Modifier.height(24.dp))
             }
         }
-        BotaoPrivacidade { vendoPolitica = true }
     }
     if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
 }
