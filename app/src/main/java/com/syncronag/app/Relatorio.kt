@@ -197,7 +197,7 @@ object Relatorio {
     /** Folha A4 que vai descendo e abre página nova quando acaba o espaço. */
     private class DocPdf(val ctx: Context, val empresa: String, codigo: String, val titulo: String, val gerado: String) {
         val L = 595f; val A = 842f; val M = 36f; val W = L - 2 * M
-        val AZUL = Color.rgb(24, 119, 242); val CINZA = Color.rgb(91, 98, 112); val LINHA = Color.rgb(222, 226, 234)
+        val CINZA = Color.rgb(91, 98, 112); val LINHA = Color.rgb(222, 226, 234)
         val doc = PdfDocument(); var n = 0; lateinit var pg: PdfDocument.Page; lateinit var c: Canvas; var y = 0f
         val logo = (if (codigo.isNotEmpty()) Fotos.logo(ctx, codigo) else null) ?: BitmapFactory.decodeResource(ctx.resources, R.drawable.logo)
         init { nova() }
@@ -216,7 +216,7 @@ object Relatorio {
             c.drawText(empresa, M + lw + 10f, 66f, p(9f, cor = CINZA))
             val dir = p(8f, cor = CINZA).apply { textAlign = Paint.Align.RIGHT }
             c.drawText(gerado, L - M, 36f, dir); c.drawText("Página $n", L - M, 48f, dir)
-            c.drawRect(M, 76f, L - M, 78.5f, Paint().apply { color = AZUL })
+            c.drawRect(M, 76f, L - M, 77.5f, Paint().apply { color = Color.rgb(17, 17, 17) })
             y = 94f
         }
         fun cabe(h: Float) { if (y + h > A - 44f) nova() }
@@ -228,20 +228,21 @@ object Relatorio {
         }
         fun titulo(t: String) {
             cabe(40f); y += 6f
-            c.drawText(t, M, y + 12f, p(12f, true, Color.rgb(11, 61, 145)))
-            c.drawRect(M, y + 17f, L - M, y + 17.7f, Paint().apply { color = LINHA }); y += 26f
+            c.drawText(t.uppercase(), M, y + 12f, p(10.5f, true).apply { letterSpacing = 0.08f })
+            c.drawRect(M, y + 17f, L - M, y + 17.8f, Paint().apply { color = Color.rgb(17, 17, 17) }); y += 26f
         }
         fun numeros(itens: List<Pair<String, String>>) {
             cabe(52f); val w = (W - 8f * (itens.size - 1)) / itens.size
             itens.forEachIndexed { i, (v, r) -> val x = M + i * (w + 8f)
                 c.drawRoundRect(RectF(x, y, x + w, y + 44f), 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = LINHA; strokeWidth = 1f })
-                c.drawText(v, x + 7f, y + 21f, p(if (v.length > 10) 11f else 15f, true, AZUL)); c.drawText(r, x + 7f, y + 36f, p(8f, cor = CINZA)) }
+                c.drawText(v, x + 7f, y + 21f, p(if (v.length > 10) 11f else 15f, true)); c.drawText(r, x + 7f, y + 36f, p(8f, cor = CINZA)) }
             y += 52f
         }
         fun tabela(cab: List<String>, pesos: List<Float>, linhas: List<List<String>>) {
             val ws = pesos.map { it / pesos.sum() * W }
-            fun cabecalho() { cabe(20f); c.drawRect(M, y, L - M, y + 17f, Paint().apply { color = AZUL })
-                var x = M; cab.forEachIndexed { i, t -> c.drawText(t, x + 4f, y + 12f, p(8f, true, Color.WHITE)); x += ws[i] }; y += 17f }
+            fun cabecalho() { cabe(20f); c.drawRect(M, y, L - M, y + 17f, Paint().apply { color = Color.rgb(241, 243, 246) })
+                c.drawRect(M, y + 16f, L - M, y + 17.5f, Paint().apply { color = Color.rgb(154, 161, 173) })
+                var x = M; cab.forEachIndexed { i, t -> c.drawText(t, x + 4f, y + 12f, p(8f, true)); x += ws[i] }; y += 17.5f }
             cabecalho()
             linhas.forEach { l -> val ls = l.mapIndexed { i, t -> lay(t, p(8.5f), ws[i] - 8f) }; val h = ls.maxOf { it.height } + 8f
                 if (y + h > A - 44f) { nova(); cabecalho() }

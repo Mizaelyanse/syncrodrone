@@ -1079,7 +1079,7 @@ async function relatorios() {
   const frotas = [...new Map(ordens.filter((o) => o.serie).map((o) => [normalizar(o.serie), { valor: o.serie, rotulo: `${o.serie} · ${o.aeronave} · ${o.cliente}` }])).values()]
     .sort((a, b) => a.valor.localeCompare(b.valor, "pt-BR"));
   const h = new Date(), hoje = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), h.getDate())), inicioMes = isoDe(Date.UTC(h.getFullYear(), h.getMonth(), 1));
-  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", de: inicioMes, ate: hoje, serie: "", cliente: "", marcadas: null, detalhes: true, valores: false, modelo: "classico" });
+  const f = estado.filtroRel || (estado.filtroRel = { tipo: "periodo", de: inicioMes, ate: hoje, serie: "", cliente: "", marcadas: null, detalhes: true, valores: false });
   if (!f.de) { f.de = inicioMes; f.ate = hoje; }
   const campo = () => f.tipo === "equipamento" ? "serie" : "cliente";
   const opcoes = () => f.tipo === "equipamento" ? frotas : clientes;
@@ -1108,9 +1108,6 @@ async function relatorios() {
         : `<input id="alvo" autocomplete="off" value="${esc(f[campo()])}" placeholder="${f.tipo === "equipamento" ? "Digite a frota ou o nº de série" : "Digite o nome do cliente"}" ${estilo.replace('style="', 'style="width:100%;')}>
           <div id="sug"></div><div id="lista"></div>`}</div></div>
     <div class="cartao"><b>3. Gerar</b><div class="muted" style="margin:8px 0" id="previa"></div>
-      <div style="margin:4px 0 12px"><div class="muted" style="margin-bottom:6px">Modelo do PDF</div><div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${[["classico", "Clássico", "limpo, preto e branco"], ["moderno", "Moderno", "cartões em azul claro"], ["laudo", "Laudo técnico", "formal, com assinatura"]].map(([v, r, d]) =>
-          `<label class="btn ${(f.modelo || "classico") === v ? "" : "linha2"}" style="cursor:pointer;text-align:left;line-height:1.25"><input type="radio" name="modelo" value="${v}" ${(f.modelo || "classico") === v ? "checked" : ""} style="display:none">${r}<br><small style="font-weight:400;opacity:.85">${d}</small></label>`).join("")}</div></div>
       <label style="display:block;margin-bottom:6px"><input type="checkbox" id="det" ${f.detalhes ? "checked" : ""}> PDF com o detalhe de cada OS (problema, serviço, peças e quem fez)</label>
       ${valores ? `<label style="display:block;margin-bottom:10px"><input type="checkbox" id="val" ${f.valores ? "checked" : ""}> Incluir valores (cobrança e pagamentos)</label>` : ""}
       <div id="erroRel" class="msg erro" style="display:none"></div>
@@ -1141,8 +1138,6 @@ async function relatorios() {
   if ($("#alvo")) { $("#alvo").oninput = () => { f[campo()] = $("#alvo").value; f.marcadas = null; pintarAlvo(); }; pintarAlvo(); }
   $("#det").onchange = () => { f.detalhes = $("#det").checked; };
   if ($("#val")) $("#val").onchange = () => { f.valores = $("#val").checked; };
-  document.querySelectorAll('[name="modelo"]').forEach((r) => r.onchange = () => { f.modelo = r.value;
-    document.querySelectorAll('[name="modelo"]').forEach((x) => x.parentElement.className = "btn" + (x.checked ? "" : " linha2")); });
   const preparar = () => {
     $("#erroRel").style.display = "none";
     if (f.tipo !== "periodo" && !achado()) throw new Error(f.tipo === "equipamento" ? "Digite e escolha a frota / equipamento." : "Digite e escolha o cliente.");
@@ -1210,11 +1205,8 @@ function imprimirRelatorio(f, { lista, p, filtros }, comValores) {
   }
   if (comValores) { const s = somaValores(); corpo += `<h2>Valores</h2><div class="rel-kpis">${kpi(reais(s.total), "cobrado")}${kpi(reais(s.pago), "recebido")}${kpi(reais(s.saldo), "a receber")}${kpi(lista.filter((o) => o.cobranca).length, "OS cobradas")}</div>`; }
   if (f.detalhes) corpo += `<h2>Detalhe de cada OS</h2>${lista.map(detalheOs).join("")}`;
-  const modelo = f.modelo || "classico";
-  if (modelo === "laudo") corpo += `<h2>Responsáveis</h2><div class="aud-ass"><div><div class="l"></div>Responsável técnico<br><span>Nome, assinatura e data</span></div>
-    <div><div class="l"></div>Cliente / recebido por<br><span>Nome, assinatura e data</span></div></div>`;
-  const div = document.createElement("div"); div.id = "impressao"; div.className = "m-" + modelo;
-  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead><tfoot><tr><td><div class="rel-espaco"></div></td></tr></tfoot><tbody><tr><td><div class="rel-cab"><img src="../logo.png" alt=""><div>${modelo === "laudo" ? '<div class="sobre">Relatório técnico</div>' : ""}<h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
+  const div = document.createElement("div"); div.id = "impressao"; div.className = "m-classico";
+  div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead><tfoot><tr><td><div class="rel-espaco"></div></td></tr></tfoot><tbody><tr><td><div class="rel-cab"><img src="../logo.png" alt=""><div><h1>${esc(titulo)}</h1><div style="color:#555">${esc(estado.empresa.nome)}</div></div>
       <div class="dir">Gerado em ${dataHora(Date.now())}<br>por ${esc(estado.eu.nome)}</div></div>
     <div class="rel-filtros">${esc(filtros)}</div>${corpo}
     <div class="rel-rod">SYNCRONAG · relatório gerado pelo painel · ${pl(lista.length, "ordem de serviço", "ordens de serviço")}</div></td></tr></tbody></table>`;

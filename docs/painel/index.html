@@ -130,33 +130,13 @@
   .rel-os { border:1px solid #D7DCE6; border-radius:8px; padding:8px 10px; margin-bottom:8px; page-break-inside:avoid; }
   .rel-os .t { display:flex; gap:8px; font-weight:700; } .rel-os .t span:last-child { margin-left:auto; font-weight:600; color:#555; }
   .rel-os .kv { display:grid; grid-template-columns:130px 1fr; gap:2px 10px; font-size:9pt; margin-top:4px; } .rel-os .kv div:nth-child(odd) { color:#666; }
-  /* ---- Modelos do PDF (todos com fundo claro) ---- */
+  /* ---- PDF dos relatórios: modelo clássico (fundo claro) ---- */
   #impressao.m-classico th { background:#F1F3F6; color:#111; border-bottom:1.5px solid #9AA1AD; }
   #impressao.m-classico .rel-cab { border-bottom:1.5px solid #111; }
   #impressao.m-classico h2 { color:#111; text-transform:uppercase; letter-spacing:1px; font-size:10.5pt; border-bottom:1px solid #111; }
   #impressao.m-classico .rel-kpis div { border-color:#C9CED8; } #impressao.m-classico .rel-kpis b { color:#111; }
   #impressao.m-classico .rel-filtros { background:none; border:1px solid #C9CED8; }
 
-  #impressao.m-moderno th { background:#EAF2FE; color:#0B3D91; border-bottom:0; }
-  #impressao.m-moderno .rel-cab { border-bottom:0; background:#F3F8FF; border-radius:12px; padding:10px 12px; }
-  #impressao.m-moderno h2 { color:#0B3D91; border:0; border-left:4px solid var(--azul); padding-left:8px; }
-  #impressao.m-moderno .rel-kpis div { border:0; background:#F3F8FF; border-radius:10px; }
-  #impressao.m-moderno .rel-filtros { background:#F3F8FF; }
-  #impressao.m-moderno .rel-os { background:#FAFCFF; border-color:#DCE8FB; border-radius:10px; }
-  #impressao.m-moderno td { border-bottom-color:#EEF2F8; }
-
-  #impressao.m-laudo { font-family:Georgia, "Times New Roman", serif; }
-  #impressao.m-laudo .rel-cab { border-bottom:3px double #111; }
-  #impressao.m-laudo .rel-cab h1 { font-size:15pt; } #impressao.m-laudo .sobre { font-size:8pt; letter-spacing:3px; text-transform:uppercase; color:#555; }
-  #impressao.m-laudo { counter-reset:secao; }
-  #impressao.m-laudo h2 { color:#111; font-size:11pt; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid #111; }
-  #impressao.m-laudo h2::before { counter-increment:secao; content:counter(secao) ". "; }
-  #impressao.m-laudo table td, #impressao.m-laudo table th { border:1px solid #333; }
-  #impressao.m-laudo th { background:#fff; color:#111; }
-  #impressao.m-laudo .rel-kpis div { border:1px solid #333; border-radius:0; } #impressao.m-laudo .rel-kpis b { color:#111; }
-  #impressao.m-laudo .rel-filtros { background:none; border:1px solid #333; border-radius:0; }
-  #impressao.m-laudo .rel-os { border:1px solid #333; border-radius:0; }
-  table.rel-folha > * > tr > td, #impressao.m-laudo table.rel-folha > * > tr > td { border:0 !important; }
 
   /* ---- PDF da auditoria com selo ---- */
   #impressao.m-auditoria th { background:#F1F3F6; color:#111; border-bottom:1.5px solid #9AA1AD; }
