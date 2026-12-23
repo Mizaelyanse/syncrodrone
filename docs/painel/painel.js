@@ -191,7 +191,7 @@ async function clientes() {
 }
 
 async function cliente(codigo) {
-  const [e] = await ler("empresas", "codigo=eq." + q(encodeURIComponent)(codigo));
+  const [e] = await ler("empresas", "codigo=eq." + q(codigo));
   if (!e) throw new Error("Cliente não encontrado.");
   const aba = estado.cache.aba || "dados";
   const c = $("#conteudo");
