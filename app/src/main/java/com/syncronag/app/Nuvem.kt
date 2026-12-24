@@ -14,8 +14,10 @@ import java.net.URLEncoder
  */
 interface Remoto {
     /** Entra com empresa/usuário/senha (função do servidor, com limite de tentativas). Devolve o perfil e a empresa. */
-    fun entrar(empresa: String, login: String, senha: String): JSONObject
+    fun entrar(empresa: String, login: String, senha: String, codigo: String? = null): JSONObject
     fun sair()
+    /** Passa a usar a sessão que o servidor devolveu ao confirmar o código do celular. */
+    fun trocarSessao(sessao: JSONObject)
     val logado: Boolean
 
     /** Ações da função do servidor "admin-usuarios" (criar empresa, técnico, conferir senha...). */
@@ -64,9 +66,11 @@ class NuvemSupabase(context: Context) : Remoto {
 
     override val logado get() = renovacao != null
 
-    override fun entrar(empresa: String, login: String, senha: String): JSONObject {
+    override fun trocarSessao(sessao: JSONObject) = guardarSessao(sessao)
+
+    override fun entrar(empresa: String, login: String, senha: String, codigo: String?): JSONObject {
         val r = chamar("POST", "/functions/v1/${ConfigNuvem.FUNCAO}",
-            JSONObject().put("acao", "entrar").put("empresa", empresa).put("login", login).put("senha", senha), autenticado = false)
+            JSONObject().put("acao", "entrar").put("empresa", empresa).put("login", login).put("senha", senha).put("codigo", codigo), autenticado = false)
         guardarSessao(r.getJSONObject("sessao"))
         return r
     }
@@ -197,7 +201,10 @@ class NuvemSupabase(context: Context) : Remoto {
             val codigo = c.responseCode
             val resposta = (if (codigo < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
             if (codigo == 401 && token != null) throw SessaoExpirada()
-            if (codigo >= 400) throw ErroServidor(mensagemDeErro(codigo, resposta))
+            if (codigo >= 400) {
+                val m = mensagemDeErro(codigo, resposta)
+                throw if (runCatching { JSONObject(resposta).optBoolean("precisa_codigo") }.getOrDefault(false)) PrecisaCodigo(m) else ErroServidor(m)
+            }
             return resposta
         } catch (e: IOException) {
             throw SemConexao("Sem conexão com o servidor. Verifique a internet.")

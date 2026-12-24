@@ -56,6 +56,10 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
     var senha by rememberSaveable { mutableStateOf("") }
     var mostrarSenha by rememberSaveable { mutableStateOf(false) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
+    // Só a conta do suporte com o código ativado chega a pedir
+    var pedeCodigo by rememberSaveable { mutableStateOf(false) }
+    var codigo by rememberSaveable { mutableStateOf("") }
+    var semCelular by rememberSaveable { mutableStateOf(false) }
     var carregando by rememberSaveable { mutableStateOf(false) }
     val escopo = rememberCoroutineScope()
 
@@ -64,8 +68,12 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
         escopo.launch {
             carregando = true
             try {
-                val sessao = withContext(Dispatchers.IO) { servidor.entrar(empresa, usuario, senha) }
+                val sessao = withContext(Dispatchers.IO) { servidor.entrar(empresa, usuario, senha, codigo.takeIf { pedeCodigo && it.isNotBlank() }) }
                 entrou(sessao)
+            } catch (x: PrecisaCodigo) {
+                erro = if (pedeCodigo) x.message else null
+                pedeCodigo = true
+                codigo = ""
             } catch (x: ErroServidor) {
                 erro = x.message
             } finally {
@@ -132,6 +140,25 @@ fun TelaLogin(servidor: Servidor, entrou: (Sessao) -> Unit) {
                 keyboardActions = KeyboardActions(onDone = { enviar() }),
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (pedeCodigo) {
+                OutlinedTextField(
+                    value = codigo,
+                    onValueChange = { codigo = it.take(12) },
+                    label = { Text(if (semCelular) "Código reserva" else "Código do celular") },
+                    supportingText = { Text(if (semCelular) "Vale uma vez e desliga o código no celular, para você ativar de novo." else "Está no seu aplicativo autenticador.") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (semCelular) KeyboardType.Ascii else KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { enviar() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { semCelular = !semCelular; codigo = ""; erro = null }) {
+                    Text(if (semCelular) "Usar o código do celular" else "Estou sem o celular")
+                }
+            }
 
             erro?.let {
                 Text(it, color = MaterialTheme.colorScheme.error)

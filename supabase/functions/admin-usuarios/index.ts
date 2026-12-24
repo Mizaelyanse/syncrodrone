@@ -50,7 +50,7 @@ function validaPessoa(nome: string, login: string, senha: string) {
  * no login é a própria pessoa; na assinatura de OS é QUEM está pedindo (assim ninguém trava um colega
  * errando a senha dele de propósito). erro = null se ok.
  */
-async function conferirSenha(perfil: any, senha: string, conta: any = perfil, assinatura = false): Promise<{ erro: string | null; sessao?: any }> {
+async function conferirSenha(perfil: any, senha: string, conta: any = perfil, assinatura = false, manterFalhas = false): Promise<{ erro: string | null; sessao?: any }> {
   const agora = Date.now();
   const travado = conta.papel === "ADM"
     ? "Acesso travado por excesso de tentativas. Fale com o suporte SYNCRONAG."
@@ -66,7 +66,8 @@ async function conferirSenha(perfil: any, senha: string, conta: any = perfil, as
     ? await cliente.auth.signInWithPassword({ email, password: senha ?? "" })
     : { data: null as any, error: new Error("sem login") };
   if (!error && data?.session) {
-    if (conta.falhas > 0) await admin.from("perfis").update({ falhas: 0, espera_ate: 0 }).eq("id", conta.id);
+    // Suporte com código: as falhas só zeram depois do código certo (senão a senha certa liberaria tentativas sem fim)
+    if (conta.falhas > 0 && !manterFalhas) await admin.from("perfis").update({ falhas: 0, espera_ate: 0 }).eq("id", conta.id);
     // Login antigo (e-mail previsível): troca por um aleatório na hora
     if (!assinatura && email && !email.endsWith("@u.syncronag.app")) {
       await admin.auth.admin.updateUserById(perfil.id, { email: emailAleatorio(), email_confirm: true });
@@ -82,6 +83,85 @@ async function conferirSenha(perfil: any, senha: string, conta: any = perfil, as
   if (falhas >= limite) { mudar.travado = true; msg = travado; }
   await admin.from("perfis").update(mudar).eq("id", conta.id);
   return { erro: msg };
+}
+
+// ---------- Código no celular (só o suporte) ----------
+const ESPERA_CODIGO_MS = 15 * 60_000;
+const PEDE_CODIGO = "Digite o código do celular. Se o campo não aparecer, atualize o aplicativo.";
+
+/** Celulares confirmados da conta (aplicativo autenticador). */
+async function celulares(id: string) {
+  const { data, error } = await admin.auth.admin.mfa.listFactors({ userId: id });
+  if (error) throw error;
+  return data.factors.filter((f: any) => f.status === "verified");
+}
+const tirarCelular = async (usuario: string, id: string) => {
+  const { error } = await admin.auth.admin.mfa.deleteFactor({ id, userId: usuario });
+  if (error) throw error;
+};
+/** Nível da sessão, de dentro do token que o getUser já conferiu. */
+const nivel = (token: string) => {
+  try { return JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).aal; } catch { return "aal1"; }
+};
+async function noAuth(token: string, caminho: string, corpo: unknown) {
+  const r = await fetch(`${URL}/auth/v1${caminho}`, {
+    method: "POST", headers: { apikey: PUBLICA, Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+  });
+  return { ok: r.ok, corpo: await r.json().catch(() => ({})) };
+}
+/** Confere o código em um celular. Devolve a sessão nova, já com o código, ou null se estiver errado. */
+async function conferirCodigo(token: string, celular: string, codigo: string) {
+  for (let i = 0; i < 6; i++) {
+    const c = await noAuth(token, `/factors/${celular}/challenge`, {});
+    if (!c.ok) throw new Error("desafio: " + c.corpo.error_code);
+    const v = await noAuth(token, `/factors/${celular}/verify`, { challenge_id: c.corpo.id, code: codigo });
+    if (v.ok) return v.corpo;
+    if (v.corpo.error_code === "mfa_verification_failed") return null;
+    // o Auth recusa quando os dois pedidos saem de endereços diferentes: tenta de novo
+    if (v.corpo.error_code !== "mfa_ip_address_mismatch") throw new Error("código: " + v.corpo.error_code);
+  }
+  throw new Error("código: endereços diferentes");
+}
+
+const resumo = async (v: string) => {
+  const limpo = v.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(limpo)))].map((n) => n.toString(16).padStart(2, "0")).join("");
+};
+const LETRAS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+async function novosCodigos(usuario: string) {
+  const codigos = Array.from({ length: 8 }, () => {
+    const s = [...crypto.getRandomValues(new Uint32Array(10))].map((n) => LETRAS[n % LETRAS.length]).join("");
+    return `${s.slice(0, 5)}-${s.slice(5)}`;
+  });
+  await admin.from("codigos_reserva").delete().eq("usuario", usuario);
+  const { error } = await admin.from("codigos_reserva").insert(await Promise.all(codigos.map(async (c) => ({ usuario, resumo: await resumo(c) }))));
+  if (error) throw error;
+  return codigos;
+}
+
+/** Depois da senha certa: exige o código do celular, ou um código reserva (que desliga a exigência). */
+async function segundaEtapa(perfil: any, lista: any[], sessao: any, digitado: unknown): Promise<{ erro?: string; sessao?: any }> {
+  const codigo = String(digitado ?? "").replace(/[^A-Za-z0-9]/g, "");
+  if (!codigo) return { erro: PEDE_CODIGO };
+  if (/^\d{6}$/.test(codigo)) {
+    for (const f of lista) {
+      const nova = await conferirCodigo(sessao.access_token, f.id, codigo);
+      if (nova) return { sessao: nova };
+    }
+  } else {
+    const { data: usado, error } = await admin.from("codigos_reserva").delete().eq("usuario", perfil.id).eq("resumo", await resumo(codigo)).select("resumo");
+    if (error) throw error;
+    if (usado?.length) {
+      for (const f of lista) await tirarCelular(perfil.id, f.id);
+      await admin.from("codigos_reserva").delete().eq("usuario", perfil.id);
+      await auditar(perfil.empresa, { nome: perfil.nome, papel: "Suporte SYNCRONAG" }, "Entrou com código reserva. Código no celular desativado");
+      return { sessao };
+    }
+  }
+  // 4 erros: espera 15 minutos a cada nova tentativa. Não trava de vez, porque ninguém destrava o suporte
+  const falhas = Math.min(perfil.falhas + 1, ANTES_DA_ESPERA);
+  await admin.from("perfis").update({ falhas, ...(falhas >= ANTES_DA_ESPERA ? { espera_ate: Date.now() + ESPERA_CODIGO_MS } : {}) }).eq("id", perfil.id);
+  return { erro: "Código incorreto." + (falhas >= ANTES_DA_ESPERA ? " Aguarde 15 minutos para tentar de novo." : " Use o que está aparecendo agora no celular.") };
 }
 
 /** Empresa pelo código ou pelo nome (sem acento; maiúscula tanto faz). */
@@ -189,10 +269,17 @@ Deno.serve(async (req) => {
       if (!emp) return erro(ERRO_LOGIN);
       const { data: perfil } = await admin.from("perfis").select("*").eq("empresa", emp.codigo).eq("login", normalizar(p.login)).maybeSingle();
       if (!perfil || perfil.excluido) return erro(ERRO_LOGIN);
-      const r = await conferirSenha(perfil, p.senha);
+      const lista = perfil.papel === "SUPORTE" ? await celulares(perfil.id) : [];
+      const r = await conferirSenha(perfil, p.senha, perfil, false, lista.length > 0);
       if (r.erro) return erro(r.erro);
       if (!emp.ativa || emp.excluida) return erro("Acesso da empresa suspenso. Fale com o suporte SYNCRONAG.");
       if (!perfil.ativo) return erro("Usuário bloqueado. Fale com o administrador da empresa.");
+      if (lista.length) {
+        const c = await segundaEtapa(perfil, lista, r.sessao, p.codigo);
+        if (c.erro) return resposta({ erro: c.erro, precisa_codigo: true }, 400);
+        r.sessao = c.sessao;
+        if (perfil.falhas > 0) await admin.from("perfis").update({ falhas: 0, espera_ate: 0 }).eq("id", perfil.id);
+      }
       const papel = perfil.papel === "ADM" ? "Administrador" : perfil.papel === "SUPORTE" ? "Suporte SYNCRONAG" : "Técnico";
       await admin.from("auditoria").insert({ empresa: emp.codigo, por_id: perfil.id, por_nome: perfil.nome, papel, acao: "Entrou no app" });
       return resposta({ ok: true, sessao: r.sessao, perfil, empresa: emp });
@@ -204,7 +291,53 @@ Deno.serve(async (req) => {
     if (!quem?.user) return erro("Entre no app para fazer isso.", 401);
     const { data: eu } = await admin.from("perfis").select("*").eq("id", quem.user.id).maybeSingle();
     if (!eu || !eu.ativo || eu.excluido || eu.travado) return erro("Sem acesso.", 403);
+    if (eu.papel === "SUPORTE" && nivel(token) !== "aal2" && (await celulares(eu.id)).length) return erro("Sessão encerrada. Entre de novo com o código do celular.", 401);
     const autor = { nome: eu.nome, papel: eu.papel === "SUPORTE" ? "Suporte SYNCRONAG" : eu.papel === "ADM" ? "Administrador" : "Técnico" };
+
+    if (String(p.acao).startsWith("celular_")) {
+      if (eu.papel !== "SUPORTE") return erro("O código no celular é só para o suporte SYNCRONAG.", 403);
+      const lista = await celulares(eu.id);
+      const este = lista.find((f: any) => f.id === p.id);
+      switch (p.acao) {
+        case "celular_lista":
+          return resposta({ celulares: lista.map((f: any) => ({ id: f.id, nome: f.friendly_name ?? "Celular", desde: f.created_at })) });
+
+        case "celular_iniciar": {
+          const nome = String(p.nome ?? "").trim().slice(0, 40);
+          if (!nome) return erro("Dê um nome para o celular.");
+          if (lista.some((f: any) => f.friendly_name === nome)) return erro("Já existe um celular com este nome. Use outro.");
+          // cadastro que ficou pela metade ocupa o nome
+          const { data: todos } = await admin.auth.admin.mfa.listFactors({ userId: eu.id });
+          for (const f of todos?.factors ?? []) if (f.status !== "verified") await tirarCelular(eu.id, f.id);
+          const f = await noAuth(token, "/factors", { factor_type: "totp", friendly_name: nome, issuer: "SYNCRONAG" });
+          if (!f.ok) return erro("Não foi possível cadastrar o celular. Tente de novo.");
+          const segredo = f.corpo.totp.secret;
+          // o e-mail interno é aleatório: no autenticador aparece o usuário
+          return resposta({ id: f.corpo.id, segredo, uri: `otpauth://totp/SYNCRONAG:${encodeURIComponent(eu.login)}?secret=${segredo}&issuer=SYNCRONAG&algorithm=SHA1&digits=6&period=30` });
+        }
+
+        case "celular_confirmar": {
+          const sessao = await conferirCodigo(token, String(p.id ?? ""), String(p.codigo ?? "").replace(/\D/g, ""));
+          if (!sessao) return erro("Código incorreto. Use o que está aparecendo agora e confira se a hora do celular está automática.");
+          const novo = (await celulares(eu.id)).find((f: any) => f.id === p.id);
+          await auditar(eu.empresa, autor, `Ativou o código no celular: ${novo?.friendly_name ?? ""}`);
+          return resposta({ sessao, codigos: lista.length ? null : await novosCodigos(eu.id) });
+        }
+
+        case "celular_codigos":
+          if (!lista.length) return erro("Ative primeiro o código no celular.");
+          await auditar(eu.empresa, autor, "Gerou novos códigos reserva");
+          return resposta({ codigos: await novosCodigos(eu.id) });
+
+        case "celular_remover":
+          if (!este) return erro("Este celular já foi removido.");
+          await tirarCelular(eu.id, este.id);
+          if (lista.length === 1) await admin.from("codigos_reserva").delete().eq("usuario", eu.id);
+          await auditar(eu.empresa, autor, `Removeu o código no celular: ${este.friendly_name ?? ""}`);
+          return resposta({ ok: true });
+      }
+      return erro("Ação desconhecida.");
+    }
 
     switch (p.acao) {
       // Assinatura da OS: a senha de quem assina (mesma empresa), com o mesmo limite de tentativas

@@ -15,6 +15,8 @@ vendo só os próprios dados.
 - **Auditoria**: nada é apagado; edição do técnico fica pendente para o ADM; versões anteriores guardadas
 - **Alertas automáticos**: retorno, mesmo problema (com o que verificar), mesma peça, padrão da frota, atraso
 - **Gráficos** (ADM) e **avisos/notificações** para o ADM
+- **Suporte**: troca a própria senha e pode ativar o código no celular (qualquer aplicativo autenticador), no app e no painel.
+  Com ele, a senha sozinha não entra. Sem o celular, vale um dos 8 códigos reserva. Só contas de suporte têm essa opção
 - **Plugins** liberados pela SYNCRONAG: *Estoque e Financeiro* (estoque por unidade, orçamento com
   aprovação do cliente, cobrança e aba Financeiro). Em breve: acompanhamento do cliente, clientes e frota, garantia.
 

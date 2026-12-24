@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -73,11 +74,12 @@ import java.util.Locale
  */
 @Composable
 fun TelaSuporte(servidor: Servidor, sessao: Sessao, sair: () -> Unit) {
-    // Navegação: "inicio", "clientes", "nova", "plugins", "pedidos" ou "cliente:<codigo>"
+    // Navegação: "inicio", "clientes", "nova", "plugins", "pedidos", "celular" ou "cliente:<codigo>"
     var tela by rememberSaveable { mutableStateOf("inicio") }
     var versao by remember { mutableIntStateOf(0) } // muda quando os dados mudam
     var aviso by remember { mutableStateOf<String?>(null) }
     var ocupado by remember { mutableStateOf(false) }
+    var trocandoSenha by remember { mutableStateOf(false) }
     val escopo = rememberCoroutineScope()
 
     fun recarregar() { versao++ }
@@ -106,12 +108,18 @@ fun TelaSuporte(servidor: Servidor, sessao: Sessao, sair: () -> Unit) {
     val exclusoes = remember(versao) { servidor.pedidosExclusao().filter { it.concluidoEm == 0L } }
     val travados = remember(versao) { servidor.admsTravados() }
 
+    if (trocandoSenha) DialogoTrocarSenha(
+        { atual, nova, repetir -> try { servidor.trocarMinhaSenha(sessao, atual, nova, repetir); null } catch (e: ErroServidor) { e.message } },
+        nota = null, fechar = { trocandoSenha = false }, trocou = { trocandoSenha = false; aviso = "Senha alterada." },
+    )
+
     when {
         tela == "inicio" -> InicioSuporte(
             sessao, clientes.count { !it.excluida }, pedidos.count { it.status == StatusPlugin.Pendente },
             exclusoes.size + travados.size, aviso, ocupado,
-            abrir = { tela = it; aviso = null }, atualizar = { atualizar() }, sair = sair,
+            abrir = { if (it == "senha") trocandoSenha = true else tela = it; aviso = null }, atualizar = { atualizar() }, sair = sair,
         )
+        tela == "celular" -> TelaCelular(servidor, sessao, voltar)
         tela == "clientes" -> ListaClientes(clientes, voltar, novo = { tela = "nova" }) { tela = "cliente:${it.codigo}"; aviso = null }
         tela == "nova" -> NovaEmpresa(ocupado, aviso, voltar) { dados ->
             naNuvem("Empresa criada. Envie ao cliente: empresa \"${dados.nome}\", usuário \"${normalizar(dados.login)}\" e a senha inicial.") {
@@ -198,6 +206,9 @@ private fun InicioSuporte(
                 MenuSuporte("Plugins", IconePlugins, if (pedidosPlugin > 0) plural(pedidosPlugin, "pedido aguardando", "pedidos aguardando") else "") { abrir("plugins") }
                 MenuSuporte("Pedidos e bloqueios", Icons.Filled.Lock, if (pendencias > 0) "$pendencias aguardando" else "Exclusões de conta e ADMs travados") { abrir("pedidos") }
                 MenuSuporte(if (ocupado) "Atualizando…" else "Atualizar dados", Icons.Filled.Refresh, "Trazer do servidor o que os clientes fizeram") { if (!ocupado) atualizar() }
+                TituloComLinhas("Minha conta")
+                MenuSuporte("Trocar senha", Icons.Filled.Lock, "Senha de " + sessao.login) { abrir("senha") }
+                MenuSuporte("Código no celular", Icons.Filled.Phone, "Proteção extra para entrar") { abrir("celular") }
                 Spacer(Modifier.height(16.dp))
                 TextButton(onClick = sair, modifier = Modifier.fillMaxWidth()) { Text("Sair da conta", color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.height(48.dp))

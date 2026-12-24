@@ -27,7 +27,7 @@ async function http(metodo, caminho, corpo, extras = {}, autenticado = true) {
   if (!r.ok || (j && j.erro)) {
     const m = (j && (j.erro || j.message || j.msg)) || "";
     if (r.status === 401) { sessao.set(null); throw new Error("Sessão encerrada. Entre de novo."); }
-    throw new Error(m && !/row-level|permission denied/.test(m) ? m : "O servidor recusou a operação (sem permissão).");
+    throw Object.assign(new Error(m && !/row-level|permission denied/.test(m) ? m : "O servidor recusou a operação (sem permissão)."), { precisaCodigo: !!(j && j.precisa_codigo) });
   }
   return j;
 }
@@ -107,12 +107,42 @@ function telaLogin(erro = "") {
   const ir = async () => {
     $("#entrar").disabled = true; $("#entrar").textContent = "Entrando…";
     try {
-      const r = await http("POST", FUNCAO, { acao: "entrar", empresa: $("#emp").value, login: $("#usu").value, senha: $("#sen").value }, {}, false);
-      sessao.set({ acesso: r.sessao.access_token, renovacao: r.sessao.refresh_token, expira: Date.now() + (r.sessao.expires_in || 3600) * 1000, perfil: r.perfil, empresa: r.empresa });
-      iniciar();
+      const dados = { empresa: $("#emp").value, login: $("#usu").value, senha: $("#sen").value };
+      try { await entrar(dados); } catch (e) { if (!e.precisaCodigo) throw e; telaCodigo(dados); }
     } catch (e) { telaLogin(e.message); }
   };
   $("#entrar").onclick = ir; $("#sen").onkeydown = (e) => { if (e.key === "Enter") ir(); };
+}
+
+async function entrar(dados) {
+  const r = await http("POST", FUNCAO, { acao: "entrar", ...dados }, {}, false);
+  sessao.set({ acesso: r.sessao.access_token, renovacao: r.sessao.refresh_token, expira: Date.now() + (r.sessao.expires_in || 3600) * 1000, perfil: r.perfil, empresa: r.empresa });
+  iniciar();
+}
+
+/** Suporte com o código ativado: senha certa, falta o código do celular (ou um código reserva). */
+function telaCodigo(dados, erro = "", reserva = false) {
+  $("#app").innerHTML = `
+  <div class="login">
+    <div style="text-align:center;margin-bottom:18px"><img src="../logo.png" width="72" style="border-radius:16px"><h1 style="margin-top:10px">Código do celular</h1><p class="sub">${reserva ? "Digite um dos códigos reserva que você guardou." : "Está no seu aplicativo autenticador."}</p></div>
+    <div class="cartao">
+      ${erro ? `<div class="msg erro">${esc(erro)}</div>` : ""}
+      <label class="campo">${reserva ? "Código reserva" : "Código de 6 números"}<input id="cod" ${reserva ? 'autocomplete="off" maxlength="12"' : 'inputmode="numeric" autocomplete="one-time-code" maxlength="7"'}></label>
+      ${reserva ? `<p class="muted">Vale uma vez e desliga o código no celular, para você ativar de novo.</p>` : ""}
+      <button class="btn" id="entrar" style="width:100%">Entrar</button>
+      <p class="muted" style="text-align:center;margin-top:14px"><a href="#" id="trocarModo">${reserva ? "Usar o código do celular" : "Estou sem o celular"}</a> · <a href="#" id="voltar">Voltar</a></p>
+    </div>
+  </div>`;
+  const ir = async () => {
+    const codigo = $("#cod").value.trim();
+    if (!codigo) return;
+    $("#entrar").disabled = true; $("#entrar").textContent = "Conferindo…";
+    try { await entrar({ ...dados, codigo }); } catch (e) { e.precisaCodigo ? telaCodigo(dados, e.message, reserva) : telaLogin(e.message); }
+  };
+  $("#cod").focus();
+  $("#entrar").onclick = ir; $("#cod").onkeydown = (e) => { if (e.key === "Enter") ir(); };
+  $("#trocarModo").onclick = (e) => { e.preventDefault(); telaCodigo(dados, "", !reserva); };
+  $("#voltar").onclick = (e) => { e.preventDefault(); telaLogin(); };
 }
 
 async function sair() {
@@ -133,7 +163,7 @@ const pode = (p) => estado.eu.papel === "SUPORTE" || (estado.eu.papel === "ADM" 
 function menu() {
   const eu = estado.eu, h = location.hash;
   const itens = eu.papel === "SUPORTE"
-    ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"]]
+    ? [["#notificacoes", "Notificações"], ["#clientes", "Clientes"], ["#nova", "Nova empresa"], ["#conta", "Minha conta"]]
     : [["#registrar", "Registrar OS"], ["#andamento", "OS em andamento"], ["#registros", "Histórico"],
        ...(eu.papel === "ADM" ? [["#avisos", "Avisos"]] : []), ...(pode("graficos") ? [["#graficos", "Gráficos"]] : []),
        ...(pode("planilhas") ? [["#relatorios", "Relatórios"]] : []),
@@ -164,9 +194,66 @@ async function desenhar() {
   if (eu.papel === "ADM") ler("avisos", "lido=eq.false").then((l) => { const el = $("#contador"); if (el) el.textContent = l.length || ""; }).catch(() => {});
   const [rota, arg] = location.hash.slice(1).split("/");
   // #plugins e #pedidos: endereços antigos, hoje dentro de Notificações
-  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa, estoque: estoqueTela, financeiro: financeiroTela, relatorios };
+  const telas = { notificacoes, plugins: notificacoes, pedidos: notificacoes, clientes, cliente, nova, andamento, registrar, avisos, graficos, meusplugins: meusPlugins, meusclientes: meusClientes, conta, config, regras: regrasTela, registros, os: verOs, tecnicos, auditoria: auditoriaEmpresa, estoque: estoqueTela, financeiro: financeiroTela, relatorios };
   try { await (telas[rota] || (() => {}))(arg ? decodeURIComponent(arg) : undefined); }
   catch (e) { $("#conteudo").innerHTML = msgHtml() + `<div class="msg erro">${esc(e.message)}</div>`; }
+}
+
+// ======================= Minha conta (suporte) =======================
+async function conta() {
+  const { celulares } = await funcao("celular_lista");
+  $("#conteudo").innerHTML = msgHtml() + `<h1>Minha conta</h1><p class="sub">${esc(estado.eu.nome)}, usuário ${esc(estado.eu.login)}</p>
+    <div class="cartao"><b>Trocar minha senha</b><div class="dois" style="margin-top:10px"><label class="campo">Senha atual<input id="atual" type="password" autocomplete="current-password"></label><label class="campo">Nova senha (mín. 8)<input id="nova" type="password" autocomplete="new-password"></label></div>
+      <button class="btn" id="trocar">Trocar senha</button></div>
+    <div class="cartao ${celulares.length ? "" : "atencao"}"><b>Código no celular</b><p class="muted">Além da senha, a entrada pede um código que muda a cada 30 segundos. ${celulares.length ? "Qualquer um destes celulares gera o código." : "Hoje a conta entra só com a senha."}</p>
+      ${celulares.map((c) => `<div class="linha"><span style="flex:1"><b>${esc(c.nome)}</b><br><span class="muted">Desde ${esc(new Date(c.desde).toLocaleDateString("pt-BR"))}</span></span><button class="btn perigo" data-tirar="${esc(c.id)}" data-nome="${esc(c.nome)}">Remover</button></div>`).join("")}
+      <div style="margin-top:12px"><button class="btn" id="novoCel">${celulares.length ? "Adicionar outro celular" : "Ativar"}</button>${celulares.length ? `<button class="btn linha2" id="novosCod">Gerar novos códigos reserva</button>` : ""}</div></div>`;
+  $("#trocar").onclick = () => acao(() => funcao("trocar_minha_senha", { atual: $("#atual").value, nova: $("#nova").value }), "Senha trocada.");
+  $("#novoCel").onclick = novoCelular;
+  if ($("#novosCod")) $("#novosCod").onclick = async () => { try { mostrarCodigos((await funcao("celular_codigos")).codigos); } catch (e) { aviso(e.message, "erro"); desenhar(); } };
+  document.querySelectorAll("[data-tirar]").forEach((b) => b.onclick = () => {
+    const m = abrirModal(`<h2>Remover ${esc(b.dataset.nome)}?</h2><p class="muted">${celulares.length === 1 ? "É o único celular. A conta volta a entrar só com a senha." : "Os outros celulares continuam valendo."}</p><button class="btn perigo" id="ok">Remover</button><button class="btn linha2" id="nao">Cancelar</button>`);
+    m.querySelector("#nao").onclick = () => m.remove();
+    m.querySelector("#ok").onclick = () => { m.remove(); acao(() => funcao("celular_remover", { id: b.dataset.tirar }), "Celular removido."); };
+  });
+}
+
+function mostrarCodigos(codigos) {
+  const m = abrirModal(`<h2>Guarde os códigos reserva</h2><p class="muted">Se você perder o celular, um deles libera a entrada. Guarde fora do celular. Eles não aparecem de novo.</p>
+    <pre style="columns:2;font-size:17px;background:#F4F6FA;padding:14px;border-radius:10px;user-select:all">${codigos.map(esc).join("\n")}</pre><button class="btn linha2" id="copiar">Copiar</button><button class="btn" id="ok">Já guardei</button>`);
+  m.onclick = null; // clicar fora não pode perder os códigos
+  m.querySelector("#copiar").onclick = (e) => navigator.clipboard.writeText(codigos.join("\n")).then(() => { e.target.textContent = "Copiado"; }, () => {});
+  m.querySelector("#ok").onclick = () => { m.remove(); desenhar(); };
+}
+
+function novoCelular() {
+  const m = abrirModal(`<h2>Código no celular</h2><div id="corpo"><label class="campo">Nome deste celular<input id="nomeCel" maxlength="40" value="${esc(("Celular de " + estado.eu.nome).slice(0, 40))}"></label><button class="btn" id="seguir">Continuar</button><button class="btn linha2" id="nao">Cancelar</button></div><div id="erroCel"></div>`);
+  m.onclick = null;
+  const falhou = (e) => { m.querySelector("#erroCel").innerHTML = `<div class="msg erro" style="margin:12px 0 0">${esc(e.message)}</div>`; };
+  const cancelar = () => { m.querySelector("#nao").onclick = () => m.remove(); };
+  cancelar();
+  m.querySelector("#seguir").onclick = async (ev) => {
+    ev.target.disabled = true; m.querySelector("#erroCel").innerHTML = "";
+    let c;
+    try { c = await funcao("celular_iniciar", { nome: m.querySelector("#nomeCel").value }); } catch (e) { ev.target.disabled = false; return falhou(e); }
+    const qr = qrcode(0, "M"); qr.addData(c.uri); qr.make();
+    m.querySelector("#corpo").innerHTML = `<p>1. Abra seu aplicativo autenticador, como o Duo Mobile ou o Google Authenticator, toque em + e leia este QR.</p>
+      <div style="width:210px">${qr.createSvgTag({ scalable: true, margin: 8 })}</div>
+      <details><summary class="muted">Não consigo ler o QR</summary><p class="muted">Escolha "inserir chave" no autenticador e digite:</p><code style="user-select:all;overflow-wrap:anywhere">${esc(c.segredo)}</code></details>
+      <p style="margin-top:10px">2. Digite o código que apareceu.</p><label class="campo">Código de 6 números<input id="codCel" inputmode="numeric" autocomplete="one-time-code" maxlength="7"></label>
+      <button class="btn" id="ativar">Ativar</button><button class="btn linha2" id="nao">Cancelar</button>`;
+    cancelar(); m.querySelector("#codCel").focus();
+    m.querySelector("#ativar").onclick = async (e2) => {
+      e2.target.disabled = true; m.querySelector("#erroCel").innerHTML = "";
+      try {
+        const r = await funcao("celular_confirmar", { id: c.id, codigo: m.querySelector("#codCel").value });
+        // as outras sessões caem; esta continua, já com o código conferido
+        sessao.set({ ...sessao.get(), acesso: r.sessao.access_token, renovacao: r.sessao.refresh_token, expira: Date.now() + (r.sessao.expires_in || 3600) * 1000 });
+        m.remove();
+        if (r.codigos) mostrarCodigos(r.codigos); else { aviso("Celular adicionado."); desenhar(); }
+      } catch (e) { e2.target.disabled = false; falhou(e); }
+    };
+  };
 }
 
 // ======================= SUPORTE =======================
