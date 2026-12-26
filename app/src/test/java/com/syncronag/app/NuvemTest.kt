@@ -25,11 +25,17 @@ class ServidorFalso : Remoto {
     override val logado get() = logadoComo != null
     override fun sair() { logadoComo = null }
 
-    override fun entrar(empresa: String, login: String, senha: String): JSONObject {
+    /** id do perfil -> código do celular aceito (só o suporte tem). */
+    val codigos = HashMap<String, String>()
+    var sessaoNova: JSONObject? = null
+    override fun trocarSessao(sessao: JSONObject) { sessaoNova = sessao }
+
+    override fun entrar(empresa: String, login: String, senha: String, codigo: String?): JSONObject {
         rede()
         val p = t("perfis").firstOrNull { it.getString("empresa") == normalizar(empresa) && it.getString("login") == normalizar(login) }
             ?: throw ErroServidor("Usuário ou senha incorretos.")
         if (senhas[p.getString("id")] != senha) throw ErroServidor("Senha incorreta.")
+        codigos[p.getString("id")]?.let { if (codigo != it) throw PrecisaCodigo(if (codigo == null) "Digite o código do celular." else "Código incorreto.") }
         logadoComo = p
         return JSONObject().put("perfil", p).put("sessao", JSONObject())
     }
@@ -37,6 +43,9 @@ class ServidorFalso : Remoto {
     override fun funcao(acao: String, corpo: JSONObject): JSONObject {
         rede()
         when (acao) {
+            "celular_lista" -> return JSONObject().put("celulares", JSONArray(listOf(JSONObject().put("id", "c1").put("nome", "Celular do suporte").put("desde", "2026-12-24"))))
+            "celular_iniciar" -> return JSONObject().put("id", "c2").put("segredo", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP").put("uri", "otpauth://totp/x")
+            "celular_confirmar" -> return JSONObject().put("sessao", JSONObject().put("access_token", "novo")).put("codigos", JSONArray(listOf("AAAAA-BBBBB")))
             "conferir_senha" -> if (senhas[corpo.getString("usuario")] != corpo.getString("senha")) throw ErroServidor("Senha incorreta.")
             "criar_usuario" -> {
                 val id = java.util.UUID.randomUUID().toString()
@@ -131,6 +140,36 @@ class NuvemTest {
         assertEquals(2, b.salvarOrdem(adm, os(adm)))
         // Auditoria subiu só como linhas novas
         assertTrue(f.tabelas["auditoria"]!!.any { it.getString("acao").startsWith("Registrou a OS") })
+    }
+
+    private fun comSuporte() = servidorFalso().apply {
+        tabelas["empresas"]!!.add(JSONObject().put("codigo", "syncronag").put("nome", "SYNCRONAG").put("ativa", true))
+        tabelas["perfis"]!!.add(JSONObject().put("id", "sup-1").put("empresa", "syncronag").put("login", "suporte").put("nome", "Suporte Teste").put("papel", "SUPORTE").put("ativo", true).put("unidade", JSONObject.NULL))
+        senhas["sup-1"] = "suporte123"; codigos["sup-1"] = "123456"
+    }
+
+    @Test fun `suporte com codigo ativado nao entra so com a senha`() {
+        val f = comSuporte()
+        val a = celular(f)
+        assertThrows(PrecisaCodigo::class.java) { a.entrar("SYNCRONAG", "suporte", "suporte123") }
+        assertThrows(PrecisaCodigo::class.java) { a.entrar("SYNCRONAG", "suporte", "suporte123", "000000") }
+        assertEquals(null, a.sessaoAtual())
+        // Senha errada não revela que a conta usa código
+        val e = assertThrows(ErroServidor::class.java) { a.entrar("SYNCRONAG", "suporte", "errada123", "123456") }
+        assertFalse(e is PrecisaCodigo)
+        assertTrue(a.entrar("SYNCRONAG", "suporte", "suporte123", "123456").suporte)
+    }
+
+    @Test fun `codigo no celular e so do suporte, e confirmar troca a sessao`() {
+        val f = comSuporte()
+        val a = celular(f); val b = celular(f)
+        val adm = a.entrar("Oficina A", "admin", "admin123") // cliente entra como sempre, sem código
+        assertThrows(ErroServidor::class.java) { a.confirmarCelular(adm, "x", "123456") }
+        assertThrows(ErroServidor::class.java) { a.celulares(adm) }
+        assertEquals(null, f.sessaoNova)
+        val sup = b.entrar("SYNCRONAG", "suporte", "suporte123", "123456")
+        assertEquals(listOf("AAAAA-BBBBB"), b.confirmarCelular(sup, "x", "123456"))
+        assertEquals("novo", f.sessaoNova!!.getString("access_token"))
     }
 
     @Test fun `sem internet a alteracao espera na fila e sobe depois`() {

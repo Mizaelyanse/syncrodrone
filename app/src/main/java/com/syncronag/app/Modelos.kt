@@ -285,6 +285,9 @@ data class Aviso(
 /** Erro com mensagem pronta para mostrar na tela. */
 open class ErroServidor(mensagem: String) : Exception(mensagem)
 
+/** Senha certa, mas a conta do suporte exige também o código do celular. */
+class PrecisaCodigo(mensagem: String) : ErroServidor(mensagem)
+
 /** Plural certo: plural(1, "técnico", "técnicos") = "1 técnico"; plural(3, …) = "3 técnicos". */
 fun plural(n: Int, um: String, varios: String) = "$n ${if (n == 1) um else varios}"
 

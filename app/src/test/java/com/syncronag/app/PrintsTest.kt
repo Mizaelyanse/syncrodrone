@@ -167,6 +167,19 @@ class PrintsTest {
         clica("Oficina Demo"); print("15_suporte_ficha_cliente")
     }
 
+    /** Suporte com o código no celular: entrada, lista de celulares e ativação (servidor de mentira). */
+    @Test fun p15_codigo_celular() {
+        val f = ServidorFalso().apply {
+            tabelas["empresas"] = mutableListOf(org.json.JSONObject().put("codigo", "syncronag").put("nome", "SYNCRONAG").put("ativa", true))
+            tabelas["perfis"] = mutableListOf(org.json.JSONObject().put("id", "sup-1").put("empresa", "syncronag").put("login", "suporte").put("nome", "Suporte").put("papel", "SUPORTE").put("ativo", true).put("unidade", org.json.JSONObject.NULL))
+            senhas["sup-1"] = "suporte123"; codigos["sup-1"] = "123456"
+        }
+        val s = Servidor(ArmazenamentoNuvem(ArmazenamentoMemoria(), f, { it.run() }), null, f)
+        val sup = s.entrar("SYNCRONAG", "suporte", "suporte123", "123456")
+        tela.setContent { TemaSyncronag { TelaCelular(s, sup) {} } }
+        tela.waitForIdle(); Thread.sleep(300); tela.waitForIdle(); print("15b_codigo_celulares")
+        clica("Adicionar"); Thread.sleep(300); tela.waitForIdle(); print("15c_codigo_ativar")
+    }
     @Test fun p16_atualizacao() {
         Atualizacao.simulada = Atualizacao.Nova(56, "v56", "Sincronização inteligente e fotos na nuvem", "")
         try { adm(); abrir(atualizacao = true); tela.mainClock.autoAdvance = true; tela.waitForIdle(); print("16_popup_atualizacao") } finally { Atualizacao.simulada = null }

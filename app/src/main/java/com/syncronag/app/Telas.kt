@@ -258,48 +258,55 @@ fun TelaConfiguracoes(
             if (enviado) avisoSenha = "Pedido de exclusão enviado à SYNCRONAG."
         }
     }
-    if (trocandoSenha) {
-        var trocando by remember { mutableStateOf(false) }
-        val escopoSenha = rememberCoroutineScope()
-        var atual by remember { mutableStateOf("") }
-        var nova by remember { mutableStateOf("") }
-        var repetir by remember { mutableStateOf("") }
-        var erro by remember { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { trocandoSenha = false },
-            title = { Text("Trocar minha senha") },
-            text = {
-                Column {
-                    Text("A senha também é a sua assinatura nas ordens de serviço.", style = MaterialTheme.typography.bodySmall)
-                    listOf(
-                        Triple("Senha atual", atual) { v: String -> atual = v },
-                        Triple("Nova senha", nova) { v: String -> nova = v },
-                        Triple("Repetir nova senha", repetir) { v: String -> repetir = v },
-                    ).forEach { (rotulo, valor, mudar) ->
-                        OutlinedTextField(
-                            value = valor, onValueChange = { mudar(it); erro = null },
-                            label = { Text(rotulo) }, singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (trocandoSenha) DialogoTrocarSenha(
+        trocarSenha, nota = "A senha também é a sua assinatura nas ordens de serviço.",
+        fechar = { trocandoSenha = false }, trocou = { trocandoSenha = false; avisoSenha = "Senha alterada." },
+    )
+}
+
+/** Troca a própria senha, confirmando a atual. Usado pelos clientes e pelo suporte. */
+@Composable
+fun DialogoTrocarSenha(trocarSenha: (String, String, String) -> String?, nota: String?, fechar: () -> Unit, trocou: () -> Unit) {
+    var trocando by remember { mutableStateOf(false) }
+    val escopoSenha = rememberCoroutineScope()
+    var atual by remember { mutableStateOf("") }
+    var nova by remember { mutableStateOf("") }
+    var repetir by remember { mutableStateOf("") }
+    var erro by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text("Trocar minha senha") },
+        text = {
+            Column {
+                nota?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                listOf(
+                    Triple("Senha atual", atual) { v: String -> atual = v },
+                    Triple("Nova senha", nova) { v: String -> nova = v },
+                    Triple("Repetir nova senha", repetir) { v: String -> repetir = v },
+                ).forEach { (rotulo, valor, mudar) ->
+                    OutlinedTextField(
+                        value = valor, onValueChange = { mudar(it); erro = null },
+                        label = { Text(rotulo) }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(enabled = !trocando, onClick = {
-                    trocando = true
-                    escopoSenha.launch {
-                        erro = withContext(Dispatchers.IO) { trocarSenha(atual, nova, repetir) }
-                        trocando = false
-                        if (erro == null) { trocandoSenha = false; avisoSenha = "Senha alterada." }
-                    }
-                }) { Text(if (trocando) "Salvando…" else "Salvar") }
-            },
-            dismissButton = { TextButton(onClick = { trocandoSenha = false }) { Text("Cancelar") } },
-        )
-    }
+                erro?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = !trocando, onClick = {
+                trocando = true
+                escopoSenha.launch {
+                    erro = withContext(Dispatchers.IO) { trocarSenha(atual, nova, repetir) }
+                    trocando = false
+                    if (erro == null) trocou()
+                }
+            }) { Text(if (trocando) "Salvando…" else "Salvar") }
+        },
+        dismissButton = { TextButton(onClick = fechar) { Text("Cancelar") } },
+    )
 }
 
 @Composable

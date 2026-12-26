@@ -68,10 +68,10 @@ fun Servidor.sessaoAtual(): Sessao? {
     return sessaoDe(empresa, u)
 }
 
-fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: String): Sessao {
+fun Servidor.entrar(empresaDigitada: String, loginDigitado: String, senha: String, codigo: String? = null): Sessao {
     if (empresaDigitada.isBlank() || loginDigitado.isBlank() || senha.isEmpty())
         throw ErroServidor("Preencha empresa, usuário e senha.")
-    remoto?.let { return entrarNaNuvem(it, empresaDigitada, loginDigitado, senha) }
+    remoto?.let { return entrarNaNuvem(it, empresaDigitada, loginDigitado, senha, codigo) }
     val empresa = empresaPorNomeOuCodigo(empresaDigitada)
         ?: throw ErroServidor("Empresa não encontrada.")
     val u = usuarios(empresa.codigo).firstOrNull { it.login == normalizar(loginDigitado) && !it.excluido }

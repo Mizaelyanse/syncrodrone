@@ -10,8 +10,8 @@ import org.json.JSONObject
 internal val Servidor.nuvem get() = dados as? ArmazenamentoNuvem
 
 /** Login pelo servidor (com o limite de tentativas lá) e depois baixa os dados da empresa. */
-internal fun Servidor.entrarNaNuvem(r: Remoto, empresa: String, login: String, senha: String): Sessao {
-    val resp = r.entrar(empresa, login, senha)
+internal fun Servidor.entrarNaNuvem(r: Remoto, empresa: String, login: String, senha: String, codigo: String? = null): Sessao {
+    val resp = r.entrar(empresa, login, senha, codigo)
     val perfil = resp.getJSONObject("perfil")
     val codigo = perfil.getString("empresa")
     val n = nuvem ?: throw ErroServidor("Armazenamento sem servidor.")
