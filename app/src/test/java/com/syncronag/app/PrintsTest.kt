@@ -256,6 +256,10 @@ class PrintsTest {
         tela.waitForIdle(); tela.mainClock.autoAdvance = false
         clica(cliente); print("v24_relatorios_cliente")
     }
+    @Test fun v25_abertura() {
+        tela.setContent { TemaSyncronag { AberturaApp(primeiraVez = true) {} } }
+        tela.waitForIdle(); tela.mainClock.autoAdvance = false; print("v25_abertura")
+    }
     @Test fun v09_registros() { adm(); abrir(); clica("Histórico"); print("v09_registros") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")

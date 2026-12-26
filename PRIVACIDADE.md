@@ -9,7 +9,7 @@ O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvol
 - Endereço: Rua São Judas Tadeu, 3764 — Jardim Santa Rita — Pirassununga/SP — CEP 13631-223
 - E-mail: syncronag@outlook.com
 - WhatsApp e telefone: (19) 99517-1628 (+55 19 99517-1628)
-- Instagram: @blvckbloc (instagram.com/blvckbloc)
+- Instagram: @syncronag (instagram.com/syncronag)
 
 ## 2. Papéis de cada um
 - A **oficina** (empresa que contrata o SYNCRONAG) decide quais dados registra sobre os próprios clientes e equipamentos. Para esses dados, a oficina é a **controladora** e a SYNCRONAG é a **operadora**, que guarda e processa os dados em nome da oficina.

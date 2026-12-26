@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
         Thread { runCatching { Pdf.limparAntigos(this) } }.start()
         setContent {
             TemaSyncronag {
-                // Abertura: na primeira vez "Criado por BLVCK BLOC" + logo; depois, só a logo (rápida)
+                // Abertura: logo SYNCRONAG no fundo branco ("Criado por SYNCRONAG" só na primeira vez)
                 val primeiraVez = rememberSaveable { !Abertura.jaVista(this) }
                 var abertura by rememberSaveable { mutableStateOf(true) }
                 if (abertura) {
