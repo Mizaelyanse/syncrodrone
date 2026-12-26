@@ -69,7 +69,7 @@ pagina = f"""<!DOCTYPE html>
 <main>
 {chr(10).join(corpo)}
 </main>
-<footer>SYNCRONAG · desenvolvido por BLVCK BLOC</footer>
+<footer>SYNCRONAG INOVA SIMPLES (I.S.) · CNPJ 70.891.530/0001-52</footer>
 </body>
 </html>
 """

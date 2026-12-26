@@ -346,7 +346,7 @@ function imprimirAuditoria(emp, regs, selo) {
     <path d="M44 60 l11 11 l22 -24" fill="none" stroke="#1B7F3B" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const div = document.createElement("div"); div.id = "impressao"; div.className = "m-auditoria";
   div.innerHTML = `<table class="rel-folha"><thead><tr><td><div class="rel-espaco"></div></td></tr></thead>
-    <tfoot><tr><td><div class="aud-rodape">Selo ${esc(selo.codigo)} · confira em ${esc(link.replace(/\?.*$/, ""))} · SYNCRONAG / BLVCK BLOC Inova Simples · CNPJ 70.653.829/0001-79</div></td></tr></tfoot><tbody><tr><td>
+    <tfoot><tr><td><div class="aud-rodape">Selo ${esc(selo.codigo)} · confira em ${esc(link.replace(/\?.*$/, ""))} · SYNCRONAG INOVA SIMPLES (I.S.) · CNPJ 70.891.530/0001-52</div></td></tr></tfoot><tbody><tr><td>
     <div class="rel-cab"><img src="../logo.png" alt=""><div><h1>Relatório de auditoria</h1><div style="color:#555">Emitido pelo Suporte SYNCRONAG</div></div>
       <div class="dir">Emitido em ${dataHora(selo.gerado_em)}<br>por ${esc(estado.eu.nome)}</div></div>
     <div class="aud-selo">${carimbo}<div class="cresce"><div class="t">Selo de garantia SYNCRONAG</div>
@@ -363,7 +363,7 @@ function imprimirAuditoria(emp, regs, selo) {
       <p>A SYNCRONAG declara que este relatório foi gerado diretamente do servidor, pelo Suporte SYNCRONAG, e reproduz na íntegra os ${pl(regs.length, "registro", "registros")} de auditoria da empresa no período indicado.</p>
       <p><b>Os registros de auditoria são invioláveis:</b> são gravados automaticamente pelo servidor, com data, hora e autor definidos pelo próprio servidor, e não podem ser alterados nem apagados por ninguém, pelo aplicativo, pelo painel ou por acesso direto ao banco de dados. A única remoção possível é a exclusão definitiva da conta, a pedido do próprio titular, conforme a LGPD.</p>
       <p><b>Como conferir:</b> no momento da emissão, o servidor calculou a impressão digital SHA-256 de todos os registros do período e a guardou com o código ${esc(selo.codigo)}. Na página de verificação, o servidor recalcula a impressão digital a partir dos registros atuais: se for idêntica, nenhum registro foi alterado, apagado ou incluído desde a emissão.</p>
-      <p><b>Auditoria independente:</b> a SYNCRONAG mantém as portas abertas para auditorias externas. Mediante solicitação formal, disponibilizamos o acesso necessário para que um auditor independente confira os registros, a forma de gravação e o cálculo do selo. Contato: blvckbloc@outlook.com · WhatsApp (19) 99517-1628.</p>
+      <p><b>Auditoria independente:</b> a SYNCRONAG mantém as portas abertas para auditorias externas. Mediante solicitação formal, disponibilizamos o acesso necessário para que um auditor independente confira os registros, a forma de gravação e o cálculo do selo. Contato: syncronag@outlook.com · WhatsApp (19) 99517-1628.</p>
     </div>
     <div class="aud-ass"><div><div class="l"></div>Suporte SYNCRONAG<br><span>${esc(estado.eu.nome)}</span></div><div><div class="l"></div>Recebido por (cliente)<br><span>Nome e data</span></div></div>
     </td></tr></tbody></table>`;

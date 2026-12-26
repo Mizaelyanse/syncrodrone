@@ -1,12 +1,13 @@
 # Política de Privacidade — SYNCRONAG
 
-Última atualização: 23/12/2026
+Última atualização: 26/12/2026
 
 ## 1. Quem somos
-O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvolvido e mantido pela **BLVCK BLOC**.
+O SYNCRONAG é um aplicativo de controle de manutenção para oficinas, desenvolvido e mantido pela **SYNCRONAG INOVA SIMPLES (I.S.)**.
 
-- Responsável: BLVCK BLOC Inova Simples — CNPJ 70.653.829/0001-79
-- E-mail: blvckbloc@outlook.com
+- Responsável: SYNCRONAG INOVA SIMPLES (I.S.) — CNPJ 70.891.530/0001-52
+- Endereço: Rua São Judas Tadeu, 3764 — Jardim Santa Rita — Pirassununga/SP — CEP 13631-223
+- E-mail: syncronag@outlook.com
 - WhatsApp e telefone: (19) 99517-1628 (+55 19 99517-1628)
 - Instagram: @blvckbloc (instagram.com/blvckbloc)
 
@@ -59,7 +60,7 @@ Você pode pedir confirmação, acesso, correção, anonimização, portabilidad
 ## 8. Exclusão de conta
 Qualquer pessoa com conta no app pode pedir a exclusão:
 1. **No app:** Configurações → **Solicitar exclusão da minha conta**, informando um e-mail ou telefone para retorno; ou
-2. **Fora do app:** pelo e-mail blvckbloc@outlook.com ou pelo WhatsApp (19) 99517-1628, com o nome da empresa, seu nome e o usuário de login.
+2. **Fora do app:** pelo e-mail syncronag@outlook.com ou pelo WhatsApp (19) 99517-1628, com o nome da empresa, seu nome e o usuário de login.
 
 **30 dias** depois do pedido, os dados são apagados de vez, sem cópia:
 - **Pedido do administrador:** a empresa inteira (ordens de serviço, fotos, clientes e frota, estoque, financeiro, avisos, auditoria, técnicos e logins).
