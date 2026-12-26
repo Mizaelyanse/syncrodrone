@@ -105,7 +105,7 @@ class PrintsTest {
     }
 
     @Test fun p02_andamento() {
-        adm(); abrir(); clica("OS em andamento"); print("02_andamento")
+        adm(); abrir(); clica("Ver todas"); print("02_andamento")
         clica("Aguardando"); print("02b_andamento_aguardando")
     }
 
@@ -147,11 +147,11 @@ class PrintsTest {
     @Test fun p09_avisos() {
         val n = osNaEtapa(StatusOs.EmManutencao)
         servidor.pedirVoltaEtapa(tecnico(), n, "Cliente pediu novo diagnóstico")
-        adm(); abrir(); clica("Avisos"); print("09_avisos_urgentes_e_dia_a_dia")
+        adm(); abrir(); clica("Mais"); clica("Avisos", parcial = true); print("09_avisos_urgentes_e_dia_a_dia")
     }
 
     @Test fun p10_configuracoes() {
-        adm(); abrir(); clica("Mais opções"); clica("Configurações")
+        adm(); abrir(); clica("Mais"); clica("Configurações")
         runCatching { tela.onNodeWithText("Notificações neste celular").performScrollTo() }
         print("10_config_notificacoes")
     }
@@ -196,7 +196,7 @@ class PrintsTest {
     }
 
     @Test fun p17_clientes() {
-        clientesDemo(); adm(); abrir(); clica("Clientes e frota"); print("17_clientes_lista")
+        clientesDemo(); adm(); abrir(); clica("Mais"); clica("Clientes e frota"); print("17_clientes_lista")
         clica("Cooperativa Vale"); print("18_cliente_ficha")
     }
 
@@ -222,7 +222,7 @@ class PrintsTest {
     @Test fun v02_inicio_tecnico() { ligarPlugins("estoque", "clientes"); tecnico(); abrir(); print("v02_inicio_tecnico") }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
-    @Test fun v03_inicio_adm_todos() { ligarPlugins("estoque", "clientes", "acompanhamento", "fotos"); adm(); abrir(); clica("Mais opções"); print("v03_inicio_adm_plugins") }
+    @Test fun v03_inicio_adm_todos() { ligarPlugins("estoque", "clientes", "acompanhamento", "fotos"); adm(); abrir(); clica("Mais"); print("v03_inicio_adm_plugins") }
 
     @Config(qualifiers = "w411dp-h2600dp-xxhdpi")
     @Test fun v04_registrar() { ligarPlugins("fotos"); tecnico(); abrir(); clica("Registrar OS"); print("v04_registrar_os") }
@@ -247,10 +247,10 @@ class PrintsTest {
     }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
-    @Test fun v23_relatorios_periodo() { adm(); abrir(); clica("Relatórios"); print("v23_relatorios_periodo") }
+    @Test fun v23_relatorios_periodo() { adm(); abrir(); clica("Mais"); clica("Relatórios"); print("v23_relatorios_periodo") }
     @Test fun v24_relatorios_cliente() {
         val cliente = servidor.ordens(adm()).groupBy { it.cliente }.maxBy { it.value.size }.key
-        adm(); abrir(); clica("Relatórios"); clica("Por cliente")
+        adm(); abrir(); clica("Mais"); clica("Relatórios"); clica("Por cliente")
         tela.mainClock.autoAdvance = true
         tela.onAllNodes(androidx.compose.ui.test.hasSetTextAction())[0].performTextInput(cliente.take(4))
         tela.waitForIdle(); tela.mainClock.autoAdvance = false
@@ -262,30 +262,36 @@ class PrintsTest {
         tela.mainClock.advanceTimeBy(250); print("v25a_abertura_inicio")
         tela.mainClock.advanceTimeBy(2500); print("v25_abertura")
     }
+    @Test fun v26_ferramentas() {
+        adm(); abrir()
+        tela.mainClock.autoAdvance = true
+        tela.onNodeWithContentDescription("Ferramentas da OS").performClick(); tela.waitForIdle()
+        tela.mainClock.autoAdvance = false; tela.mainClock.advanceTimeBy(800); print("v26_ferramentas")
+    }
     @Test fun v09_registros() { adm(); abrir(); clica("Histórico"); print("v09_registros") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
-    @Test fun v10_config() { adm(); abrir(); clica("Mais opções"); clica("Configurações"); print("v10_configuracoes") }
+    @Test fun v10_config() { adm(); abrir(); clica("Mais"); clica("Configurações"); print("v10_configuracoes") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     @Test fun v11_equipe_regras() {
-        adm(); abrir(); clica("Mais opções"); clica("Configurações"); clica("Técnicos e unidades"); print("v11_equipe")
+        adm(); abrir(); clica("Mais"); clica("Configurações"); clica("Técnicos e unidades"); print("v11_equipe")
 
     }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
-    @Test fun v12_regras() { adm(); abrir(); clica("Mais opções"); clica("Configurações"); clica("Regras da oficina"); print("v12_regras") }
+    @Test fun v12_regras() { adm(); abrir(); clica("Mais"); clica("Configurações"); clica("Regras da oficina"); print("v12_regras") }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
-    @Test fun v13_plugins() { adm(); abrir(); clica("Plugins"); print("v13_plugins") }
+    @Test fun v13_plugins() { adm(); abrir(); clica("Mais"); clica("Plugins"); print("v13_plugins") }
 
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     @Test fun v14_estoque_financeiro() {
-        ligarPlugins("estoque"); adm(); abrir(); clica("Financeiro"); print("v15_financeiro")
+        ligarPlugins("estoque"); adm(); abrir(); clica("Mais"); clica("Financeiro"); print("v15_financeiro")
     }
 
     @Config(qualifiers = "w411dp-h1800dp-xxhdpi")
-    @Test fun v16_auditoria() { adm(); abrir(); clica("Mais opções"); clica("Auditoria"); print("v16_auditoria") }
+    @Test fun v16_auditoria() { adm(); abrir(); clica("Mais"); clica("Auditoria"); print("v16_auditoria") }
 
     @Config(qualifiers = "w411dp-h1800dp-night-xxhdpi")
     @Test fun v17_escuro() { adm(); abrir(); print("v17_inicio_escuro") }

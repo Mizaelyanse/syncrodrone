@@ -5,6 +5,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.rememberCoroutineScope
 import android.content.Intent
 import android.os.Build
@@ -29,7 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
 /** Telas do app. Novos menus entram aqui. */
-enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria, Clientes, Relatorios }
+enum class Tela { Inicio, OrdemServico, Andamento, Registros, Graficos, Financeiro, Estoque, Plugins, Configuracoes, Equipe, Regras, Avisos, Auditoria, Clientes, Relatorios, Mais }
 
 class MainActivity : ComponentActivity() {
     // OS pedida pela notificação tocada
@@ -199,20 +205,29 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
     // Regras da oficina (prazos, categorias, checklist) para todas as telas
     var versaoRegras by remember { mutableIntStateOf(0) }
     val regras = remember(s.empresa, versaoRegras) { servidor.regras(s.empresa) }
+    var ferramentas by remember { mutableStateOf(false) }
+    var vendoPolitica by remember { mutableStateOf(false) }
+    val abertasAgora = servidor.ordens(s).filter { it.status.aberta && versaoDados >= 0 }
     CompositionLocalProvider(LocalRegras provides regras) {
+      Box(Modifier.fillMaxSize()) {
+        // Telas com a barra de baixo deixam o espaço dela livre
+        Box(if (mostraBarra(tela)) Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = ALTURA_BARRA) else Modifier.fillMaxSize()) {
         estados.SaveableStateProvider(tela.name) {
             when (tela) {
                 Tela.Inicio -> TelaInicio(
                     s,
                     pendentes = if (s.adm && versaoDados >= 0) servidor.ordens(s).count { it.pendente || it.pedidoVolta != null } else 0,
-                    abertas = servidor.ordens(s).filter { it.status.aberta && versaoDados >= 0 },
+                    abertas = abertasAgora,
                     faixaConexao = faixaConexao,
                     avisosNovos = avisosNovos,
-                    estoqueAtivo = estoqueAtivo,
-                    clientesAtivo = clientesAtivo,
                     abrir = { ir(it) },
-                    sair = { sairDaConta() },
+                    abrirOs = { n ->
+                        abrirNosRegistros = n
+                        estados.removeState(Tela.Registros.name)
+                        tela = Tela.Registros
+                    },
                 )
+                Tela.Mais -> TelaMais(s, estoqueAtivo, clientesAtivo, avisosNovos, abrir = { ir(it) }, verPolitica = { vendoPolitica = true }, sair = { sairDaConta() })
                 Tela.OrdemServico -> TelaOrdemServico(servidor, s, voltar)
                 Tela.Andamento -> TelaRegistros(servidor, s, voltar, abaInicial = "andamento")
                 Tela.Registros -> TelaRegistros(servidor, s, voltar, abrirInicial = abrirNosRegistros)
@@ -258,5 +273,13 @@ fun App(osParaAbrir: Int? = null, consumirOs: () -> Unit = {}, retomadas: Int = 
                 Tela.Equipe -> TelaEquipe(servidor, s, voltar)
             }
         }
+        }
+        if (mostraBarra(tela)) BarraInferior(s, tela, abrir = { ir(it) }, abrirFerramentas = { ferramentas = true }, modifier = Modifier.align(Alignment.BottomCenter))
+        if (ferramentas) FolhaFerramentas(
+            s, abertas = abertasAgora.size, prontas = abertasAgora.count { it.status == StatusOs.Pronto },
+            estoqueAtivo = estoqueAtivo, clientesAtivo = clientesAtivo, fechar = { ferramentas = false }, abrir = { ir(it) },
+        )
+        if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
+      }
     }
 }

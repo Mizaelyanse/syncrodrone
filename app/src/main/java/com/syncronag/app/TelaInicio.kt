@@ -1,5 +1,7 @@
 package com.syncronag.app
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 
 import androidx.compose.material.icons.filled.Person
@@ -206,82 +208,75 @@ internal fun CaixaMenuCompacta(a: Atalho, modifier: Modifier, abrir: () -> Unit)
     }
 }
 
-/** Tela inicial: topo azul, empresa e usuário, menu em caixinhas, privacidade na lateral e "Mais opções". */
+/**
+ * Tela inicial: topo com a logo, quem está logado e o sino de avisos; embaixo, o resumo da oficina,
+ * o botão "Registrar OS" e as últimas OS abertas. Os menus ficam na barra de baixo.
+ */
 @Composable
 fun TelaInicio(
     sessao: Sessao,
     pendentes: Int,
     abertas: List<OrdemServico>,
     avisosNovos: Int,
-    estoqueAtivo: Boolean,
     abrir: (Tela) -> Unit,
-    sair: () -> Unit,
+    abrirOs: (Int) -> Unit = {},
     faixaConexao: String? = null,
-    clientesAtivo: Boolean = false,
 ) {
-    var vendoPolitica by rememberSaveable { mutableStateOf(false) }
-    var maisOpcoes by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState())) {
+        TopoUsuario(sessao, if (sessao.adm) avisosNovos else -1) { abrir(Tela.Avisos) }
+        FolhaBranca(topo = 16.dp) {
+            faixaConexao?.let { Faixa(it, Color(0xFFECEFF1), Color(0xFF37474F)) {} }
+            if (sessao.adm && pendentes > 0) {
+                Faixa(
+                    if (pendentes == 1) "1 OS aguardando sua confirmação" else "$pendentes OS aguardando sua confirmação",
+                    Color(0xFFFFF0D9), Color(0xFF3D2600),
+                ) { abrir(Tela.Registros) }
+            }
 
-    val prontas = abertas.count { it.status == StatusOs.Pronto }
-    val atalhos = buildList {
-        add(Atalho(Tela.OrdemServico, "Registrar OS", Icons.Filled.Add))
-        add(Atalho(Tela.Andamento, "OS em andamento", Icons.Filled.Build, if (abertas.isEmpty()) "" else "${abertas.size} na oficina · $prontas prontas"))
-        // Gráficos à esquerda e Histórico à direita: não fica embaixo de "Registrar OS"
-        if (sessao.pode(Permissao.GRAFICOS)) add(Atalho(Tela.Graficos, "Gráficos", IconeGrafico))
-        if (!sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque)) // técnico: Estoque | Registros
-        add(Atalho(Tela.Registros, "Histórico", Icons.AutoMirrored.Filled.List))
-        if (sessao.pode(Permissao.PLANILHAS)) add(Atalho(Tela.Relatorios, "Relatórios", IconeRelatorio))
-        if (clientesAtivo) add(Atalho(Tela.Clientes, "Clientes e frota", Icons.Filled.Person))
-        if (sessao.pode(Permissao.FINANCEIRO) && estoqueAtivo) add(Atalho(Tela.Financeiro, "Financeiro", IconeFinanceiro))
-        if (sessao.adm && estoqueAtivo) add(Atalho(Tela.Estoque, "Estoque", IconeEstoque))
-        if (sessao.adm) add(Atalho(Tela.Avisos, "Avisos", Icons.Filled.Notifications, if (avisosNovos > 0) plural(avisosNovos, "novo", "novos") else ""))
-        if (sessao.pode(Permissao.PLUGINS)) add(Atalho(Tela.Plugins, "Plugins", IconePlugins))
-    }
-
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-            CabecalhoSyncronag("${sessao.empresaNome} / ${sessao.nome}")
-            FolhaBranca(topo = 16.dp) {
-                faixaConexao?.let { Faixa(it, Color(0xFFECEFF1), Color(0xFF37474F)) {} }
-                // Avisos importantes em faixas discretas
-                if (sessao.adm && pendentes > 0) {
-                    Faixa(
-                        if (pendentes == 1) "1 OS aguardando sua confirmação" else "$pendentes OS aguardando sua confirmação",
-                        Color(0xFFFFF0D9), Color(0xFF3D2600),
-                    ) { abrir(Tela.Registros) }
-                }
-
-                TituloComLinhas("Menu")
-                // Os dois do dia a dia de ponta a ponta; o resto em duas colunas
-                atalhos.take(2).forEach { a ->
-                    CaixaMenu(a, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { abrir(a.tela) }
-                }
-                atalhos.drop(2).chunked(2).forEach { par ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        par.forEach { a -> CaixaMenuCompacta(a, Modifier.weight(1f)) { abrir(a.tela) } }
-                        if (par.size == 1) Spacer(Modifier.weight(1f))
+            // Resumo da oficina: três contadores (tocar abre o andamento)
+            Text("Na oficina agora", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GrupoAndamento.entries.forEach { g ->
+                    val n = abertas.count { it.status in g.status }
+                    Surface(
+                        onClick = { abrir(Tela.Andamento) }, shape = RoundedCornerShape(16.dp), color = g.fundo,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 14.dp)) {
+                            Text("$n", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = g.cor)
+                            Text(if (g == GrupoAndamento.Saida) "Prontas" else g.titulo, style = MaterialTheme.typography.bodySmall, color = g.cor, maxLines = 1)
+                        }
                     }
                 }
-
-                // Mais opções (como no modelo): configurações do usuário e auditoria (ADM)
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    Modifier.fillMaxWidth().clickable { maisOpcoes = !maisOpcoes }.padding(vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Mais opções", style = MaterialTheme.typography.titleMedium, color = AzulMarca, modifier = Modifier.weight(1f))
-                    Icon(if (maisOpcoes) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = AzulMarca)
-                }
-                if (maisOpcoes) {
-                    OpcaoLista("Configurações") { abrir(Tela.Configuracoes) }
-                    if (sessao.pode(Permissao.AUDITORIA)) OpcaoLista("Auditoria") { abrir(Tela.Auditoria) }
-                    OpcaoLista("Política de privacidade") { vendoPolitica = true }
-                }
-                Spacer(Modifier.height(24.dp))
             }
+
+            // Ação principal, bem visível
+            Button(
+                onClick = { abrir(Tela.OrdemServico) },
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AzulMarca),
+                modifier = Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 56.dp),
+            ) {
+                Icon(Icons.Filled.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Registrar OS", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
+
+            // Últimas OS abertas
+            Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Últimas OS", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (abertas.isNotEmpty()) Text("Ver todas", color = AzulMarca, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable { abrir(Tela.Andamento) }.padding(8.dp))
+            }
+            if (abertas.isEmpty()) {
+                Text("Nenhuma OS aberta. Toque em \"Registrar OS\" para dar entrada num equipamento.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                abertas.sortedByDescending { it.assinadaEm }.take(5).forEach { o -> CartaoOs(o) { abrirOs(o.numero) } }
+            }
+            Spacer(Modifier.height(24.dp))
         }
     }
-    if (vendoPolitica) TelaPrivacidade { vendoPolitica = false }
 }
 
 @Composable
@@ -297,15 +292,4 @@ private fun Faixa(texto: String, fundo: Color, cor: Color, abrir: () -> Unit) {
             .clickable { abrir() }
             .padding(14.dp),
     )
-}
-
-@Composable
-private fun OpcaoLista(texto: String, cor: Color = MaterialTheme.colorScheme.onSurface, abrir: () -> Unit) {
-    Text(
-        texto,
-        color = cor,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier.fillMaxWidth().clickable { abrir() }.padding(vertical = 12.dp, horizontal = 4.dp),
-    )
-    HorizontalDivider()
 }
