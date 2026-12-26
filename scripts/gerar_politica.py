@@ -56,7 +56,7 @@ pagina = f"""<!DOCTYPE html>
 <style>
   body {{ font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; margin: 0; color: #1a1c1e; background: #f6f8fc; line-height: 1.6; }}
   header {{ background: #1877F2; color: #fff; padding: 28px 20px; text-align: center; }}
-  header img {{ width: 72px; height: 72px; border-radius: 16px; }}
+  header img {{ width: 72px; height: 72px; }}
   header div {{ font-weight: 800; letter-spacing: 2px; font-size: 24px; margin-top: 8px; }}
   main {{ max-width: 760px; margin: -16px auto 40px; background: #fff; border-radius: 20px; padding: 24px 28px; box-shadow: 0 2px 10px rgba(0,0,0,.06); }}
   h1 {{ font-size: 26px; margin-top: 0; }}
@@ -66,7 +66,7 @@ pagina = f"""<!DOCTYPE html>
 </style>
 </head>
 <body>
-<header><img src="logo.png" alt="SYNCRONAG"><div>SYNCRONAG</div></header>
+<header><img src="logo_branca.png" alt="SYNCRONAG"><div>SYNCRONAG</div></header>
 <main>
 {chr(10).join(corpo)}
 </main>

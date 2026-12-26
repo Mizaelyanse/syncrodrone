@@ -94,7 +94,7 @@ async function acao(fn, ok) {
 function telaLogin(erro = "") {
   $("#app").innerHTML = `
   <div class="login">
-    <div style="text-align:center;margin-bottom:18px"><img src="../logo.png" width="72" style="border-radius:16px"><h1 style="margin-top:10px">SYNCRONAG</h1><p class="sub">Painel para computador</p></div>
+    <div style="text-align:center;margin-bottom:18px"><img src="../logo_azul.png" width="96"><h1 style="margin-top:10px">SYNCRONAG</h1><p class="sub">Painel para computador</p></div>
     <div class="cartao">
       ${erro ? `<div class="msg erro">${esc(erro)}</div>` : ""}
       <label class="campo">Empresa<input id="emp" autocomplete="organization"></label>
@@ -124,7 +124,7 @@ async function entrar(dados) {
 function telaCodigo(dados, erro = "", reserva = false) {
   $("#app").innerHTML = `
   <div class="login">
-    <div style="text-align:center;margin-bottom:18px"><img src="../logo.png" width="72" style="border-radius:16px"><h1 style="margin-top:10px">Código do celular</h1><p class="sub">${reserva ? "Digite um dos códigos reserva que você guardou." : "Está no seu aplicativo autenticador."}</p></div>
+    <div style="text-align:center;margin-bottom:18px"><img src="../logo_azul.png" width="96"><h1 style="margin-top:10px">Código do celular</h1><p class="sub">${reserva ? "Digite um dos códigos reserva que você guardou." : "Está no seu aplicativo autenticador."}</p></div>
     <div class="cartao">
       ${erro ? `<div class="msg erro">${esc(erro)}</div>` : ""}
       <label class="campo">${reserva ? "Código reserva" : "Código de 6 números"}<input id="cod" ${reserva ? 'autocomplete="off" maxlength="12"' : 'inputmode="numeric" autocomplete="one-time-code" maxlength="7"'}></label>
@@ -177,7 +177,7 @@ async function desenhar() {
   const eu = estado.eu;
   const quem = eu.papel === "SUPORTE" ? `Suporte / ${esc(eu.nome)}` : `${esc(estado.empresa.nome)} / ${esc(eu.nome)}`;
   $("#app").innerHTML = `
-  <header><button class="menu-btn" id="menuBtn">☰ Menu</button><img src="../logo.png" alt=""><span class="marca">SYNCRONAG</span><span class="quem">${quem}</span><button id="sair">Sair</button></header>
+  <header><button class="menu-btn" id="menuBtn">☰ Menu</button><img src="../logo_branca.png" alt=""><span class="marca">SYNCRONAG</span><span class="quem">${quem}</span><button id="sair">Sair</button></header>
   <div class="tudo"><nav>${menu()}</nav><main id="conteudo"><p class="muted">Carregando…</p></main></div>`;
   $("#sair").onclick = sair;
   // Celular: o menu abre por cima e fecha ao escolher

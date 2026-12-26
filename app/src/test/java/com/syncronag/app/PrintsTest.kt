@@ -257,8 +257,10 @@ class PrintsTest {
         clica(cliente); print("v24_relatorios_cliente")
     }
     @Test fun v25_abertura() {
+        tela.mainClock.autoAdvance = false
         tela.setContent { TemaSyncronag { AberturaApp(primeiraVez = true) {} } }
-        tela.waitForIdle(); tela.mainClock.autoAdvance = false; print("v25_abertura")
+        tela.mainClock.advanceTimeBy(250); print("v25a_abertura_inicio")
+        tela.mainClock.advanceTimeBy(2500); print("v25_abertura")
     }
     @Test fun v09_registros() { adm(); abrir(); clica("Histórico"); print("v09_registros") }
 
